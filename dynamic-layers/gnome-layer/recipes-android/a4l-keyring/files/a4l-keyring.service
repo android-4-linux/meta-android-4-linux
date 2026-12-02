@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=Unlocked Secret Service keyring for a4l
+Documentation=https://github.com/android-4-linux/a4l/blob/main/docs/pi-keyring.md
+# gnome-keyring's own units start it locked.
+Conflicts=gnome-keyring-daemon.service gnome-keyring-daemon.socket
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.secrets
+ExecStart=@bindir@/a4l-keyring-unlock
+Restart=on-failure
+# a4l-keyring-unlock exits 2 when starting again would not help.
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=default.target

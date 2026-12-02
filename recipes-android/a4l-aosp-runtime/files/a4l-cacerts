@@ -1,0 +1,83 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Rewrite the CA store Android code reads from the system's trust bundle.
+# update-ca-certificates runs this as a hook (/etc/ca-certificates/update.d),
+# so a root added to or removed from the system with that command is added
+# to or removed from what apps under a4l trust. It can be run by hand.
+#
+# The store holds one PEM per root, named by the subject hash OpenSSL used
+# before 1.0, which is how conscrypt looks a trust anchor up.
+set -u
+
+STORE=@A4L_RUNTIME_DIR@/system/etc/security/cacerts
+BUNDLE=/etc/ssl/certs/ca-certificates.crt
+
+# The hook also runs while an image is put together, on the build machine and
+# from the image's directory. The store in the package was built from the same
+# roots, and there is nothing of this machine's to rewrite.
+case "$0" in
+    /etc/ca-certificates/update.d/*) ;;
+    *) exit 0 ;;
+esac
+umask 022
+
+[ -f "$BUNDLE" ] || {
+    echo "a4l-cacerts: no $BUNDLE" >&2
+    exit 0
+}
+command -v openssl >/dev/null 2>&1 || {
+    echo "a4l-cacerts: openssl not found" >&2
+    exit 0
+}
+[ -d "$STORE" ] || exit 0
+
+# Beside the store, in a directory only root writes to, so that the new store
+# replaces the old one by renames.
+new="$STORE.new.$$"
+old="$STORE.old.$$"
+rm -rf "$new" "$old" 2>/dev/null
+if ! mkdir "$new" 2>/dev/null; then
+    echo "a4l-cacerts: $STORE is read-only; apps keep the roots the image was built with" >&2
+    exit 0
+fi
+trap 'rm -rf "$new"' EXIT
+
+awk -v d="$new" '
+    /-----BEGIN CERTIFICATE-----/ { inc = 1; n++; f = sprintf("%s/c%05d.pem", d, n) }
+    inc { print > f }
+    /-----END CERTIFICATE-----/ { inc = 0; close(f) }
+' "$BUNDLE"
+
+count=0
+for pem in "$new"/c*.pem; do
+    [ -f "$pem" ] || continue
+    h=$(openssl x509 -subject_hash_old -noout -in "$pem" 2>/dev/null) || h=
+    if [ -n "$h" ]; then
+        i=0
+        while [ -e "$new/$h.$i" ]; do i=$((i + 1)); done
+        mv "$pem" "$new/$h.$i"
+        count=$((count + 1))
+    else
+        rm -f "$pem"
+    fi
+done
+[ "$count" -gt 0 ] || {
+    echo "a4l-cacerts: no certificate in $BUNDLE; store left as it was" >&2
+    exit 0
+}
+
+chmod 0755 "$new"
+chmod 0644 "$new"/*
+if ! mv "$STORE" "$old"; then
+    echo "a4l-cacerts: cannot replace $STORE; store left as it was" >&2
+    exit 0
+fi
+if ! mv "$new" "$STORE"; then
+    # Put the old store back: an app that starts with none trusts nothing.
+    mv "$old" "$STORE"
+    echo "a4l-cacerts: cannot replace $STORE; store left as it was" >&2
+    exit 0
+fi
+rm -rf "$old"
+echo "a4l-cacerts: $count roots in $STORE"

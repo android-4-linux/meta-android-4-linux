@@ -1,0 +1,146 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Run an APK with a4l on the runtime that a4l-aosp-runtime installs. It sets
+# what a4l's tools/run-apk.sh sets in a development checkout, from the
+# installed tree, and builds nothing.
+#
+# Usage: a4l-run <app.apk> [a4l arguments, e.g. --present --ivi-surface-id=9000]
+#
+# Environment, beyond what a4l itself reads (ACL_*):
+#   ACL_PRESENT_GPU      defaults to 1 here: the zero-copy path real apps need
+#   ACL_USE_BOOT_IMAGE=0 run without the ART boot image
+#   ACL_NO_SYSTEM=1      do not enter the bubblewrap namespace that puts the
+#                        Android fonts at /system (an app then draws no text,
+#                        unless the image has /system itself)
+#   ACL_SANDBOX_UID      uid and gid the app sees in that namespace
+#   ACL_EXEC_WRAP        a command to put in front of a4l, e.g. strace
+set -u
+
+R=@A4L_RUNTIME_DIR@
+A4L=@bindir@/a4l
+A4L_LIBDIR=@libdir@/a4l
+ISA=@A4L_ISA@
+T=$R/art
+F=$R/fw
+
+if [ $# -lt 1 ] || [ ! -f "$1" ]; then
+    echo "usage: a4l-run <app.apk> [a4l arguments]" >&2
+    exit 2
+fi
+# Absolute: it is the app's dex location, and ART finds compiled code only for one.
+APK=$(realpath "$1")
+shift
+
+[ -f "$T/lib64/libart.so" ] || {
+    echo "a4l-run: no ART under $T" >&2
+    exit 1
+}
+
+# The boot classpath, in the order the boot image was built for.
+B=
+for m in framework-minus-apex framework-graphics ext telephony-common voip-common \
+    ims-common framework-mediaprovider; do
+    [ -f "$F/bcp/$m.jar" ] && B="$B$F/bcp/$m.jar:"
+done
+B="$B$F/aclshims.jar"
+
+export ACL_ART_HOME="$T"
+export ACL_ART_BOOTCLASSPATH="$B"
+export ACL_ART_NATIVE=1
+export ACL_ART_HOST_BOOTSTRAP="$F/hostboot.jar"
+export ACL_ART_FRAMEWORK_RES="$F/framework-res.apk"
+export ACL_GRAPHICS_FONT="$F/Roboto-Regular.ttf"
+export ACL_ART_LIBPATH="$A4L_LIBDIR"
+export LD_LIBRARY_PATH="$T/lib64:$A4L_LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export ACL_PRESENT_GPU="${ACL_PRESENT_GPU:-1}"
+
+[ -f "$T/lib64/libacl_graphics_jni.so" ] && export ACL_ART_GRAPHICS_LIB="$T/lib64/libacl_graphics_jni.so"
+[ -f "$T/lib64/libacl_gles_jni.so" ] && export ACL_ART_GLES_LIB="$T/lib64/libacl_gles_jni.so"
+
+if [ "${ACL_USE_BOOT_IMAGE:-1}" != 0 ] && [ -z "${ACL_ART_BOOT_IMAGE:-}" ] &&
+    [ -f "$F/$ISA/boot.art" ]; then
+    export ACL_ART_BOOT_IMAGE="$F/boot.art"
+fi
+
+# The bionic linker and libraries an app's own lib/<abi>/*.so load against.
+if [ -x "$R/bionic/linker64" ]; then
+    export ACL_BIONIC_LINKER="$R/bionic/linker64"
+    export ACL_BIONIC_SYSROOT="$R/bionic/bionic"
+    export ACL_BIONIC_STUB="$R/bionic/stub"
+fi
+
+if [ -z "${ACL_WEBVIEW_APK:-}" ] && [ -f "$R/webview/webview.apk" ]; then
+    export ACL_WEBVIEW_APK="$R/webview/webview.apk"
+fi
+
+# The command, then, in front of it, the namespace.
+#
+# Android code takes its fonts from fixed paths. The framework reads
+# /system/etc/fonts.xml for the families it has (sans-serif first), and a
+# native engine such as Flutter's Skia reads the same file and takes the faces
+# it names from /system/fonts and /fonts. With no /system an app draws no
+# text. Dart and native TLS read CA roots from /system/etc/security/cacerts,
+# and bionic reads time zones from /apex/com.android.tzdata. A bubblewrap
+# namespace puts the installed tree at those paths and leaves everything else
+# where it is. An image that has the tree at /system itself
+# (a4l-aosp-runtime-rootfs-links) needs no namespace.
+# The namespace is not confinement: the app sees every other path as a4l-run
+# does.
+#
+# ACL_EXEC_WRAP is split into words and not expanded as patterns.
+set -f
+# shellcheck disable=SC2086
+set -- ${ACL_EXEC_WRAP:-} "$A4L" run "$APK" --vm=art "$@"
+set +f
+case "${ACL_SANDBOX_UID:-}" in
+    *[!0-9]*)
+        echo "a4l-run: ACL_SANDBOX_UID must be a number" >&2
+        exit 2
+        ;;
+esac
+ns=1
+[ -n "${ACL_NO_SYSTEM:-}" ] && ns=0
+[ -f /system/etc/fonts.xml ] && [ -z "${ACL_SANDBOX_UID:-}" ] && ns=0
+if [ "$ns" = 1 ]; then
+    if [ ! -f "$R/system/etc/fonts.xml" ]; then
+        echo "a4l-run: no $R/system/etc/fonts.xml: the app will draw no text" >&2
+        ns=0
+    elif ! command -v bwrap >/dev/null 2>&1; then
+        echo "a4l-run: bwrap is not installed, so there is no /system: the app will draw no text" >&2
+        ns=0
+    elif ! bwrap --ro-bind / / true 2>/dev/null; then
+        echo "a4l-run: bwrap cannot make a namespace here (unprivileged user namespaces off?)," \
+            "so there is no /system: the app will draw no text." \
+            "Build a4l-aosp-runtime with the rootfs-links PACKAGECONFIG instead." >&2
+        ns=0
+    fi
+fi
+if [ "$ns" = 1 ]; then
+    n=$#
+    set -- "$@" bwrap --dev-bind /dev /dev --proc /proc
+    if [ -n "${ACL_SANDBOX_UID:-}" ]; then
+        set -- "$@" --uid "$ACL_SANDBOX_UID" --gid "$ACL_SANDBOX_UID"
+    fi
+    for d in /*; do
+        case "$d" in /proc | /dev | /system | /fonts | /apex) continue ;; esac
+        if [ -L "$d" ]; then
+            set -- "$@" --symlink "$(readlink "$d")" "$d"
+        elif [ -d "$d" ]; then
+            set -- "$@" --bind "$d" "$d"
+        fi
+    done
+    set -- "$@" --ro-bind "$R/system" /system --ro-bind "$R/system/fonts" /fonts
+    if [ -f "$T/com.android.tzdata/etc/tz/tzdata" ]; then
+        set -- "$@" --ro-bind "$T/com.android.tzdata" /apex/com.android.tzdata
+    fi
+    # The namespace words were added after the command: move the command
+    # behind them.
+    while [ "$n" -gt 0 ]; do
+        w=$1
+        shift
+        set -- "$@" "$w"
+        n=$((n - 1))
+    done
+fi
+exec "$@"

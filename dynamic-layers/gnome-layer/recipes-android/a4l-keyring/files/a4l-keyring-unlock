@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Start gnome-keyring's Secret Service with the login keyring unlocked, which
+# is where a4l keeps an app's AndroidKeyStore keys (a4l docs/pi-keyring.md).
+# A board that boots to a compositor has no login that would unlock it; a4l
+# then keeps keys in memory and an app has lost its device key at every start.
+#
+# The keyring's password is read from ~/.config/a4l/keyring-pass. When there
+# is none, a random one is written on the first run, readable by this user
+# only. That keeps the keys from another user and from someone who has only
+# the keyring file; it does not keep them from anyone who can read this
+# user's home directory. Put your own password in the file (no newline at the
+# end) before the first run to choose it.
+set -eu
+
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+export XDG_RUNTIME_DIR
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/a4l"
+pass="$conf/keyring-pass"
+
+if [ ! -s "$pass" ]; then
+    keyring="${XDG_DATA_HOME:-$HOME/.local/share}/keyrings/login.keyring"
+    if [ -e "$keyring" ]; then
+        echo "a4l-keyring-unlock: $keyring exists and $pass does not; not guessing its password" >&2
+        # 2: the unit does not restart on it.
+        exit 2
+    fi
+    (
+        umask 077
+        mkdir -p "$conf"
+        od -An -N24 -tx1 /dev/urandom | tr -d ' \n' >"$pass"
+    )
+    [ -s "$pass" ] || {
+        echo "a4l-keyring-unlock: could not write $pass" >&2
+        exit 2
+    }
+fi
+
+exec gnome-keyring-daemon --replace --unlock --foreground --components=secrets <"$pass"
