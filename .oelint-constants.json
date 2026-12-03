@@ -6,6 +6,7 @@
             "A4L_AOSP_RUNTIME_SHA256",
             "A4L_AOSP_RUNTIME_STRICT",
             "A4L_AOSP_RUNTIME_TARBALL",
+            "A4L_FILE_CHOOSER",
             "A4L_FONTS_CORE",
             "A4L_RUNTIME_DIR",
             "A4L_SERVICES",

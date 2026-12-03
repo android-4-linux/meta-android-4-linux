@@ -50,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout 33ffa03cc9333098254fb7dd4387fb27ef266d9c   # A4L_SRCREV
+git -C a4l checkout 925a8543079bb3e00f8897289e57c383a85682c2   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -144,11 +144,12 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `33ffa03c`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `925a8543`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
 | `A4L_FONTS_CORE` | three faces | the font files of `a4l-aosp-runtime-fonts-core`; see "Fonts at run time" |
+| `A4L_FILE_CHOOSER` | `portal` | `portal` or `zenity`: what answers an app's file picker; see "Service backends at run time" |
 | `A4L_SERVICES` | by `DISTRO_FEATURES` | the daemons of `packagegroup-a4l-services`; see "Service backends at run time" |
 | `A4L_RUNTIME_DIR` | `/usr/lib/a4l` | where the runtime is installed; a boot image is tied to it (`--prefix`) |
 
@@ -218,6 +219,15 @@ use (`xdg-desktop-portal-gtk` in meta-gnome, `-wlr` in meta-multimedia).
 Notifications need a notification daemon on the session bus, which is the
 shell's. The session-bus rows need a4l to run in the user's session, as the
 keystore does.
+
+**File pickers.** An app's Open, Attach or Save As goes to the portal's file
+chooser by default, and is answered as cancelled where there is no portal.
+On a bare compositor such as `core-image-a4l`'s Weston, build a4l to run
+zenity instead (zenity is in meta-gnome):
+
+```
+A4L_FILE_CHOOSER = "zenity"
+```
 
 Set the list in `local.conf` to change it, for example a head unit on ConnMan
 with a GNSS receiver:

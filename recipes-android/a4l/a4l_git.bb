@@ -129,6 +129,14 @@ EXTRA_OEMESON = "\
 # path, which the fetcher keeps under UNPACKDIR. With no
 # A4L_AOSP_RUNTIME_DIR there is no layout: a4l builds without attach, and
 # reads no tree for one.
+# What answers an app's Open, Attach or Save As (a file picker):
+#   portal  xdg-desktop-portal's file chooser, from the desktop in use. With
+#           no portal on the machine every picker is answered as cancelled
+#   zenity  zenity --file-selection, for a bare compositor with no portal;
+#           zenity is in meta-gnome
+A4L_FILE_CHOOSER ?= "portal"
+EXTRA_OEMESON += "-Dfile_chooser=${A4L_FILE_CHOOSER}"
+
 EXTRA_OEMESON += "${@'-Dbionic_attach=enabled -Dbionic_offsets=${UNPACKDIR}${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS}' if d.getVar('A4L_AOSP_RUNTIME_DIR') else '-Dbionic_attach=disabled'}"
 
 do_configure:prepend() {
@@ -153,8 +161,14 @@ do_configure:prepend() {
 # libsoundpool.so, built with FFmpeg, is installed to ${libdir}/a4l and opened
 # by path. The default FILES of the package covers that directory.
 
-# Loaded with dlopen, so no NEEDED entry names them.
-RDEPENDS:${PN} += "${@bb.utils.contains('PACKAGECONFIG', 'skia', 'vulkan-loader', '', d)}"
+# vulkan-loader is loaded with dlopen and zenity run as a program, so no
+# NEEDED entry names them. shared-mime-info gives zenity's dialog its file
+# type filters; without it every file is shown.
+RDEPENDS:${PN} += "\
+    ${@'zenity' if d.getVar('A4L_FILE_CHOOSER') == 'zenity' else ''} \
+    ${@bb.utils.contains('PACKAGECONFIG', 'skia', 'vulkan-loader', '', d)} \
+"
+RRECOMMENDS:${PN} += "${@'shared-mime-info' if d.getVar('A4L_FILE_CHOOSER') == 'zenity' else ''}"
 
 # a4l builds its GStreamer decoder from the highest-ranked parser and decoder
 # installed, and links none: a board's own decoder elements come from its BSP.
