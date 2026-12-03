@@ -1,28 +1,28 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 #
-# Run an APK with a4l on the runtime that a4l-aosp-runtime installs. It sets
-# what a4l's tools/run-apk.sh sets in a development checkout, from the
-# installed tree, and builds nothing.
+# Run an APK with a4l on the runtime that a4l-aosp-runtime installs. a4l takes
+# ART, the framework, the JNI libraries, the boot image, the bionic side and
+# the WebView from the installed tree itself (`a4l run --runtime`); this
+# script adds the /system namespace Android code needs, and builds nothing.
 #
 # Usage: a4l-run <app.apk> [a4l arguments, e.g. --present --ivi-surface-id=9000]
 #
-# Environment, beyond what a4l itself reads (ACL_*):
+# Environment, beyond what a4l itself reads (ACL_*; any of the variables
+# --runtime sets that is already set is kept):
 #   ACL_PRESENT_GPU      defaults to 1 here: the zero-copy path real apps need
-#   ACL_USE_BOOT_IMAGE=0 run without the ART boot image
 #   ACL_NO_SYSTEM=1      do not enter the bubblewrap namespace that puts the
 #                        Android fonts at /system (an app then draws no text,
 #                        and a WebView app crashes, unless the image has
 #                        /system itself)
 #   ACL_SANDBOX_UID      uid and gid the app sees in that namespace
-#   ACL_EXEC_WRAP        a command to put in front of a4l, e.g. strace
+#   ACL_EXEC_WRAP        a command to put in front of a4l, e.g. strace. a4l
+#                        runs itself again once to set its library path, so
+#                        a tracer sees two execs.
 set -u
 
 R=@A4L_RUNTIME_DIR@
 A4L=@bindir@/a4l
-ISA=@A4L_ISA@
-T=$R/art
-F=$R/fw
 
 if [ $# -lt 1 ] || [ ! -f "$1" ]; then
     echo "usage: a4l-run <app.apk> [a4l arguments]" >&2
@@ -32,46 +32,11 @@ fi
 APK=$(realpath "$1")
 shift
 
-[ -f "$T/lib64/libart.so" ] || {
-    echo "a4l-run: no ART under $T" >&2
+[ -f "$R/MANIFEST" ] || {
+    echo "a4l-run: no runtime at $R (a4l-aosp-runtime is not installed?)" >&2
     exit 1
 }
-
-# The boot classpath, in the order the boot image was built for.
-B=
-for m in framework-minus-apex framework-graphics ext telephony-common voip-common \
-    ims-common framework-mediaprovider; do
-    [ -f "$F/bcp/$m.jar" ] && B="$B$F/bcp/$m.jar:"
-done
-B="$B$F/aclshims.jar"
-
-export ACL_ART_HOME="$T"
-export ACL_ART_BOOTCLASSPATH="$B"
-export ACL_ART_NATIVE=1
-export ACL_ART_HOST_BOOTSTRAP="$F/hostboot.jar"
-export ACL_ART_FRAMEWORK_RES="$F/framework-res.apk"
-export ACL_GRAPHICS_FONT="$F/Roboto-Regular.ttf"
-export LD_LIBRARY_PATH="$T/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export ACL_PRESENT_GPU="${ACL_PRESENT_GPU:-1}"
-
-[ -f "$T/lib64/libacl_graphics_jni.so" ] && export ACL_ART_GRAPHICS_LIB="$T/lib64/libacl_graphics_jni.so"
-[ -f "$T/lib64/libacl_gles_jni.so" ] && export ACL_ART_GLES_LIB="$T/lib64/libacl_gles_jni.so"
-
-if [ "${ACL_USE_BOOT_IMAGE:-1}" != 0 ] && [ -z "${ACL_ART_BOOT_IMAGE:-}" ] &&
-    [ -f "$F/$ISA/boot.art" ]; then
-    export ACL_ART_BOOT_IMAGE="$F/boot.art"
-fi
-
-# The bionic linker and libraries an app's own lib/<abi>/*.so load against.
-if [ -x "$R/bionic/linker64" ]; then
-    export ACL_BIONIC_LINKER="$R/bionic/linker64"
-    export ACL_BIONIC_SYSROOT="$R/bionic/bionic"
-    export ACL_BIONIC_STUB="$R/bionic/stub"
-fi
-
-if [ -z "${ACL_WEBVIEW_APK:-}" ] && [ -f "$R/webview/webview.apk" ]; then
-    export ACL_WEBVIEW_APK="$R/webview/webview.apk"
-fi
 
 # The command, then, in front of it, the namespace.
 #
@@ -90,7 +55,7 @@ fi
 # ACL_EXEC_WRAP is split into words and not expanded as patterns.
 set -f
 # shellcheck disable=SC2086
-set -- ${ACL_EXEC_WRAP:-} "$A4L" run "$APK" --vm=art "$@"
+set -- ${ACL_EXEC_WRAP:-} "$A4L" run "$APK" --vm=art --runtime="$R" "$@"
 set +f
 case "${ACL_SANDBOX_UID:-}" in
     *[!0-9]*)
@@ -130,8 +95,8 @@ if [ "$ns" = 1 ]; then
         fi
     done
     set -- "$@" --ro-bind "$R/system" /system --ro-bind "$R/system/fonts" /fonts
-    if [ -f "$T/com.android.tzdata/etc/tz/tzdata" ]; then
-        set -- "$@" --ro-bind "$T/com.android.tzdata" /apex/com.android.tzdata
+    if [ -f "$R/art/com.android.tzdata/etc/tz/tzdata" ]; then
+        set -- "$@" --ro-bind "$R/art/com.android.tzdata" /apex/com.android.tzdata
     fi
     # The namespace words were added after the command: move the command
     # behind them.

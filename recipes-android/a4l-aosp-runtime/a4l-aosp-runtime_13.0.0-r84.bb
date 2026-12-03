@@ -64,8 +64,6 @@ S = "${UNPACKDIR}/runtime"
 COMPATIBLE_HOST = "(x86_64|aarch64).*-linux"
 COMPATIBLE_HOST:libc-musl = "null"
 
-A4L_ISA = "${@{'aarch64': 'arm64'}.get(d.getVar('TARGET_ARCH'), d.getVar('TARGET_ARCH'))}"
-
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 
@@ -166,8 +164,7 @@ do_install() {
 
     install -D -m 0755 ${UNPACKDIR}/a4l-run ${D}${bindir}/a4l-run
     sed -i -e 's|@A4L_RUNTIME_DIR@|${A4L_RUNTIME_DIR}|' \
-           -e 's|@bindir@|${bindir}|' \
-           -e 's|@A4L_ISA@|${A4L_ISA}|' ${D}${bindir}/a4l-run
+           -e 's|@bindir@|${bindir}|' ${D}${bindir}/a4l-run
 }
 
 # The faces a4l's system/etc/fonts.xml (tools/aosp/fonts-min.xml) names:

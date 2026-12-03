@@ -50,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout cc5c8ea32522a7b8021627ba91035b5dce43c14a   # A4L_SRCREV
+git -C a4l checkout 5f25dfdff532c7647fd1bdcc0076f6116c3910e4   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -97,10 +97,12 @@ a4l-run app.apk --present
 a4l-run app.apk --present --ivi-surface-id=9000     # ivi-shell
 ```
 
-`a4l-run` is the installed counterpart of a4l's `tools/run-apk.sh`: it sets the
-same `ACL_*` environment from `/usr/lib/a4l` and builds nothing. It sets
-`ACL_PRESENT_GPU=1` unless you set it, and enters a bubblewrap namespace that
-puts the Android fonts at `/system`, which Flutter apps need to draw text.
+`a4l-run` runs `a4l run app.apk --vm=art --runtime=/usr/lib/a4l`: a4l takes
+ART, the framework, its JNI libraries, the boot image, the bionic side and
+the WebView from the installed tree, and keeps any of those variables you set.
+`a4l-run` adds `ACL_PRESENT_GPU=1` unless you set it, and a bubblewrap
+namespace that puts the Android fonts at `/system`, which a WebView and
+Flutter apps need.
 
 ## What the AOSP tree has to have built
 
@@ -142,7 +144,7 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `cc5c8ea3`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `5f25dfdf`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -299,8 +301,8 @@ crashes on a worker thread when it reads the fonts.
   AOSP's `system/fonts`: other scripts, CJK, emoji.
 - `a4l-run` says on stderr when it cannot provide `/system`, and why.
 
-Starting `a4l run` yourself, without `a4l-run`, gives the app no `/system`
-unless that package is installed.
+Starting `a4l run --runtime=/usr/lib/a4l` yourself, without `a4l-run`, gives
+the app no `/system` unless that package is installed; a4l says so at start.
 
 ## Certificates at run time
 
