@@ -9,7 +9,7 @@ It targets **wrynose**, for **x86_64** and **aarch64**, with glibc.
 
 | Recipe | Builds | From |
 |---|---|---|
-| `a4l` | the `a4l` executable, release 0.1.0 | source, in Yocto |
+| `a4l` | the `a4l` executable, at a commit after release 0.1.0 | source, in Yocto |
 | `a4l-skia` | the Skia a4l is pinned to (chrome/m150), as a static prefix in the sysroot | source, in Yocto |
 | `a4l-aosp-runtime` | ART, the framework jars, the bionic runtime, a CA store and the `a4l-run` launcher | a tarball you stage from an AOSP tree |
 | `a4l-keyring` | an unlocked Secret Service keyring for `AndroidKeyStore`; needs meta-gnome | this layer |
@@ -49,7 +49,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout v0.1.0
+git -C a4l checkout 83beb7918fe26190a48efe810dcf2930780ace8c   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -128,7 +128,7 @@ with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | the v0.1.0 commit | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `83beb791`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -137,7 +137,7 @@ with "stage it again".
 | `A4L_RUNTIME_DIR` | `/usr/lib/a4l` | where the runtime is installed; a boot image is tied to it (`--prefix`) |
 
 Moving `A4L_SRCREV` means moving the three `SRCREV`s beside it in
-`a4l_0.1.0.bb` to the revisions in that commit's `subprojects/*.wrap`, the Skia
+`a4l_git.bb` to the revisions in that commit's `subprojects/*.wrap`, the Skia
 revisions in `a4l-skia_150.bb` if `third_party/skia/METADATA` changed, and
 staging the tarballs again.
 
@@ -353,13 +353,45 @@ Built on wrynose with openembedded-core, meta-poky and meta-oe, for
 `packagegroup-a4l` and `core-image-a4l`, with the default PACKAGECONFIGs and
 tarballs staged with `--webview --boot-image`.
 
+Run, x86_64 only: `core-image-a4l` in QEMU with KVM, two apps from F-Droid
+started with `a4l-run app.apk --present` in the Weston session. A Java-only
+app (a clock) and a WebView app (a map) both drew, and the map took input. That
+exercises `a4l-run`, the bubblewrap namespace, the fonts under `/system`, the
+Vulkan present path and the WebView.
+
 Not tested:
 
-- Nothing has been run on a target or in QEMU: not `a4l-run`, the boot image,
-  the bubblewrap namespace, or the `update-ca-certificates` hook.
+- aarch64 has been built and not run.
+- Whether the ART boot image is used, the `update-ca-certificates` hook, and
+  an HTTPS connection from Java code.
 - `a4l-keyring` has not been built; the test build had no meta-gnome.
 - The `rootfs-links` PACKAGECONFIG, and the `pipewire`, `libcamera`, `ffmpeg`
   and `drm-cxx` PACKAGECONFIGs of `a4l`, have not been built.
+
+### Running the image in QEMU
+
+a4l presents through Vulkan and needs a device that exports dma-bufs. Under
+`runqemu` the guest has none, and an app stops at `acl-gpu: createDevice
+fail`: the QEMU that openembedded-core builds has a virglrenderer without
+Venus. A host QEMU that has it works, with the image's kernel and root file
+system (QEMU 10.2 here, on a Mesa host driver):
+
+```sh
+zstd -d core-image-a4l-qemux86-64.rootfs.ext4.zst -o rootfs.ext4
+qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 4096 \
+    -object memory-backend-memfd,id=mem1,size=4G \
+    -machine q35,i8042=off,memory-backend=mem1 \
+    -device virtio-vga-gl,hostmem=4G,blob=true,venus=true \
+    -display gtk,gl=on \
+    -drive file=rootfs.ext4,if=virtio,format=raw -snapshot \
+    -device virtio-net-pci,netdev=net0 \
+    -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
+    -usb -device usb-tablet -device usb-kbd \
+    -kernel bzImage -append 'root=/dev/vda rw ip=dhcp console=ttyS0'
+```
+
+`ACL_PRESENT_GPU=0` does not select another path: a4l reads any value as on,
+and its `wl_shm` path cannot show a real app.
 
 ## Working on the layer
 

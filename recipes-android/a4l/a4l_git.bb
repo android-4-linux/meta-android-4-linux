@@ -29,6 +29,10 @@ DEPENDS = "\
     zlib \
 "
 
+# A4L_SRCREV is after the 0.1.0 release: an optimized build of 0.1.0 crashes
+# in the first app library that calls GetEnv, which a4l PR #412 fixed.
+PV = "0.1.0+git"
+
 # The three dependencies are the revisions of a4l's subprojects/*.wrap at
 # A4L_SRCREV. Meson runs with --wrap-mode=nodownload, so they are fetched here.
 SP = "${BB_GIT_DEFAULT_DESTSUFFIX}/subprojects"
