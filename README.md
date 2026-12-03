@@ -50,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout 86321c7871ed5d00d6e52451807f58d6165e88bf   # A4L_SRCREV
+git -C a4l checkout c92a36dd8d42d25277bf5f0b8110ac855a85887c   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -133,7 +133,7 @@ with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `86321c78`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `c92a36dd`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |

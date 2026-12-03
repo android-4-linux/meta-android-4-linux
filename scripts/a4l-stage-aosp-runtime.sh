@@ -14,7 +14,7 @@
 # Usage:
 #   a4l-stage-aosp-runtime.sh --arch x86_64|aarch64 --a4l <a4l checkout> [options]
 #
-#   --aosp DIR      AOSP tree (default $ACL_AOSP_ROOT, else /mnt/dev/aosp)
+#   --aosp DIR      AOSP tree (default $ACL_AOSP_ROOT; one of the two is required)
 #   --out FILE      default ./a4l-aosp-runtime-<arch>.tar.zst
 #   --prefix DIR    where the recipe installs it on the target: A4L_RUNTIME_DIR,
 #                   default /usr/lib/a4l. Only the boot image depends on it.
@@ -60,7 +60,7 @@ first() {
     return 0
 }
 
-ARCH="" A4L="" AOSP="${ACL_AOSP_ROOT:-/mnt/dev/aosp}" OUT="" PREFIX=/usr/lib/a4l
+ARCH="" A4L="" AOSP="${ACL_AOSP_ROOT:-}" OUT="" PREFIX=/usr/lib/a4l
 WEBVIEW=0 BOOTIMG=0 STRIP=1
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -120,8 +120,11 @@ esac
 [ -n "$A4L" ] && [ -f "$A4L/meson.build" ] && [ -d "$A4L/framework/acl_host" ] ||
     die "--a4l must name an a4l checkout"
 A4L=$(cd "$A4L" && pwd)
+[ -n "$AOSP" ] || die "name the AOSP tree with --aosp or in ACL_AOSP_ROOT"
 [ -d "$AOSP/out/host/linux-x86" ] || die "no host build under $AOSP/out/host/linux-x86"
 AOSP=$(cd "$AOSP" && pwd)
+# a4l's own tools read the tree from this variable, and from no default.
+export ACL_AOSP_ROOT="$AOSP"
 case "$PREFIX" in /*) ;; *) die "--prefix must be absolute" ;; esac
 OUT="${OUT:-$PWD/a4l-aosp-runtime-$ARCH.tar.zst}"
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
@@ -276,16 +279,16 @@ BCP+=("fw/aclshims.jar")
 # --- bionic/ ------------------------------------------------------------------
 echo "== bionic/"
 if [ "$ARCH" = aarch64 ]; then
-    AOSP="$AOSP" ACL_BIONIC_ARCH=arm64 "$A4L/tools/stage-bionic-runtime.sh" "$R/bionic"
+    ACL_BIONIC_ARCH=arm64 "$A4L/tools/stage-bionic-runtime.sh" "$R/bionic"
 else
-    AOSP="$AOSP" "$A4L/tools/stage-bionic-runtime.sh" "$R/bionic"
+    "$A4L/tools/stage-bionic-runtime.sh" "$R/bionic"
 fi
 
 # The layout of the thread block of the bionic just staged, for a4l to attach
 # an app's native threads with. It is compiled into the a4l executable, so it
 # goes beside the tarball and not in it.
 OFFSETS="${OUT%.tar.zst}.bionic-offsets.h"
-AOSP="$AOSP" "$A4L/tools/gen-bionic-offsets.sh" --require "$W/bionic-offsets.h" "$ARCH" ||
+"$A4L/tools/gen-bionic-offsets.sh" --require "$W/bionic-offsets.h" "$ARCH" ||
     die "tools/gen-bionic-offsets.sh could not measure bionic's layout in $AOSP"
 
 # --- system/ ------------------------------------------------------------------
