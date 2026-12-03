@@ -1,7 +1,7 @@
 {
     "variables": {
         "known": [
-            "A4L_AOSP_ROOT",
+            "A4L_BIONIC_OFFSETS",
             "A4L_AOSP_RUNTIME_DIR",
             "A4L_AOSP_RUNTIME_SHA256",
             "A4L_AOSP_RUNTIME_STRICT",

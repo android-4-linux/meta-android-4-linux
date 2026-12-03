@@ -32,8 +32,9 @@ DEPENDS = "\
 # A4L_SRCREV is after the 0.1.0 release, for what a Yocto build needs: an
 # optimized build of 0.1.0 crashes in the first app library that calls GetEnv
 # (a4l PR #412), GCC 15 does not link its arm64 build (#413), its optional
-# parts and JNI headers could not be chosen by option (#415), and
-# libsoundpool.so was not installed (#416).
+# parts and JNI headers could not be chosen by option (#415),
+# libsoundpool.so was not installed (#416), and bionic's thread layout could
+# only be read from an AOSP tree on the build machine (#417).
 PV = "0.1.0+git"
 
 # The three dependencies are the revisions of a4l's subprojects/*.wrap at
@@ -45,6 +46,7 @@ SRC_URI = "\
     git://android.googlesource.com/platform/external/oj-libjdwp;protocol=https;nobranch=1;name=jni-headers;destsuffix=oj-libjdwp \
     ${@bb.utils.contains('PACKAGECONFIG', 'dmabuf-codec', 'git://github.com/jwinarske/dmabuf-codec.git;protocol=https;nobranch=1;name=dmabuf-codec;destsuffix=${SP}/dmabuf-codec', '', d)} \
     ${@bb.utils.contains('PACKAGECONFIG', 'drm-cxx', 'git://github.com/jwinarske/drm-cxx.git;protocol=https;nobranch=1;name=drm-cxx;destsuffix=${SP}/drm-cxx', '', d)} \
+    ${@'file://${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS}' if d.getVar('A4L_AOSP_RUNTIME_DIR') else ''} \
 "
 SRCREV_FORMAT = "a4l"
 SRCREV_a4l = "${A4L_SRCREV}"
@@ -121,14 +123,13 @@ EXTRA_OEMESON = "\
 "
 
 # a4l attaches an app's native threads to bionic by building a bionic thread
-# block by hand, and takes that block's layout from an AOSP checkout while it
-# compiles (tools/gen-bionic-offsets.sh: bionic's private headers, with the
-# tree's prebuilt clang). The script reads $AOSP and defaults to a path on the
-# machine a4l was developed on. A4L_AOSP_ROOT names the tree, which has to be
-# the one the runtime tarball was staged from. Unset, a4l builds with no
-# offsets and apps whose native code starts threads do not run.
-A4L_AOSP_ROOT ?= ""
-export AOSP = "${@d.getVar('A4L_AOSP_ROOT') or '${WORKDIR}/no-aosp'}"
+# block by hand, and needs that block's layout. The staging script measures it
+# in the AOSP tree and writes it beside the tarball; a4l-aosp-runtime checks
+# that the two belong together. The header is in SRC_URI by its absolute
+# path, which the fetcher keeps under UNPACKDIR. With no
+# A4L_AOSP_RUNTIME_DIR there is no layout: a4l builds without attach, and
+# reads no tree for one.
+EXTRA_OEMESON += "${@'-Dbionic_attach=enabled -Dbionic_offsets=${UNPACKDIR}${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS}' if d.getVar('A4L_AOSP_RUNTIME_DIR') else '-Dbionic_attach=disabled'}"
 
 do_configure:prepend() {
     # The scanner generates C++ headers from protocol XML while a4l compiles,
@@ -147,12 +148,6 @@ do_configure:prepend() {
     install -m 0644 $oj/share/javavm/export/jni.h $oj/share/javavm/export/jvmti.h \
         $oj/share/javavm/export/classfile_constants.h ${JNI_HEADERS}/
     install -m 0644 $oj/solaris/javavm/export/jni_md.h ${JNI_HEADERS}/linux/
-}
-
-do_compile:append() {
-    if ! grep -q '^#define ACL_BIONIC_OFFSETS_AVAILABLE 1' ${B}/src/ndk/bionic_offsets.h; then
-        bbwarn "a4l is built with no bionic offsets: apps whose native code starts threads will not run. Set A4L_AOSP_ROOT to the AOSP tree the runtime tarball was staged from."
-    fi
 }
 
 # libsoundpool.so, built with FFmpeg, is installed to ${libdir}/a4l and opened

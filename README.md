@@ -19,10 +19,10 @@ It targets **wrynose**, for **x86_64** and **aarch64**, with glibc.
 
 a4l needs a host ART build and the framework from an AOSP tree at
 `android-13.0.0_r84`. That is a Soong build and Yocto does not do it, so
-`a4l-aosp-runtime` packages its outputs from a tarball. `a4l-skia` builds with
-no AOSP tree, and `a4l` does too but without native thread attach (see
-`A4L_AOSP_ROOT`); the `a4l` executable alone prints its version and module
-list and cannot run an app.
+`a4l-aosp-runtime` packages its outputs from a tarball. `a4l` and `a4l-skia`
+build with no AOSP tree on the build machine. Without the staged files `a4l`
+builds with no native thread attach, and the executable alone prints its
+version and module list and cannot run an app.
 
 ## Dependencies
 
@@ -50,19 +50,22 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout b057d2673cc1015b3b9693c5200ee5c2feafc0b2   # A4L_SRCREV
+git -C a4l checkout 6c9fed24f1d9c47b1ab8b97863c721d994c8c44e   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-x86_64.tar.zst
 ```
 
-The script prints the tarball's sha256 when it is done.
+Beside each tarball the script writes `a4l-aosp-runtime-<arch>.bionic-offsets.h`,
+the layout of bionic's thread block in that tree. Keep the two together in
+`A4L_AOSP_RUNTIME_DIR`: `a4l` is compiled against the header, and
+`a4l-aosp-runtime` refuses a tarball whose manifest does not name it. The
+script prints the tarball's sha256 when it is done.
 
 ```
 # local.conf
 A4L_AOSP_RUNTIME_DIR = "/srv/a4l"
-A4L_AOSP_ROOT = "/path/to/aosp"
 # optional: accept only these tarballs
 A4L_AOSP_RUNTIME_SHA256:aarch64 = "<sha256 the script printed>"
 A4L_AOSP_RUNTIME_SHA256:x86-64 = "<sha256 the script printed>"
@@ -123,20 +126,19 @@ tarball staged from another commit than `A4L_SRCREV`
 last built them; rebuild them there from the same a4l commit first.
 
 The tarball has a layout version in its `MANIFEST`, and the recipe reads
-layout 2 only. A tarball staged with an older copy of the script is refused
+layout 3 only. A tarball staged with an older copy of the script is refused
 with "stage it again".
 
 ## Variables
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `b057d267`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
-| `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` |
+| `A4L_SRCREV` | `6c9fed24`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
 | `A4L_FONTS_CORE` | three faces | the font files of `a4l-aosp-runtime-fonts-core`; see "Fonts at run time" |
 | `A4L_SERVICES` | by `DISTRO_FEATURES` | the daemons of `packagegroup-a4l-services`; see "Service backends at run time" |
-| `A4L_AOSP_ROOT` | unset | AOSP tree `a4l` reads bionic's thread layout from while it compiles; see "Notes" |
 | `A4L_RUNTIME_DIR` | `/usr/lib/a4l` | where the runtime is installed; a boot image is tied to it (`--prefix`) |
 
 Moving `A4L_SRCREV` means moving the three `SRCREV`s beside it in
@@ -346,15 +348,14 @@ Two things outside this layer decide whether a valid certificate is accepted:
   OpenJDK headers at the pinned revision with `-Djni_include`. `--vm=jvm` is
   compiled in but its framework classes are not built, and it would need a JRE
   on the target; `--vm=art` is what `a4l-run` uses.
-- **`a4l` is not yet built without an AOSP tree in full.** To attach an app's
-  native threads to bionic, a4l needs the layout of bionic's thread block, and
-  its build measures that from an AOSP checkout (`tools/gen-bionic-offsets.sh`:
-  bionic's private headers, compiled with the tree's prebuilt clang). Set
-  `A4L_AOSP_ROOT` to the tree the tarballs were staged from, on the machine
-  that builds `a4l`. Unset, `a4l` builds, the recipe warns, and an app whose
-  native code starts threads does not run. A Java-only app is not affected.
-  An option to pass the measured header in, so that the staging script can put
-  it in the tarball, has been asked for upstream.
+- To attach an app's native threads to bionic, a4l builds a bionic thread
+  block by hand and needs its layout, which differs by architecture and is
+  measured from bionic's private headers. The staging script measures it
+  (a4l's `tools/gen-bionic-offsets.sh`) and the recipe passes the header with
+  `-Dbionic_offsets` and `-Dbionic_attach=enabled`, so nothing on the build
+  machine is read for it. With `A4L_AOSP_RUNTIME_DIR` unset, `a4l` is built
+  with `-Dbionic_attach=disabled`: an app whose native code starts threads
+  does not run on it.
 
 ## What has been tested
 

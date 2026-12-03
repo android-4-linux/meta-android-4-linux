@@ -30,8 +30,6 @@ LIC_FILES_CHKSUM = "\
 
 DEPENDS = "ca-certificates-native openssl-native"
 
-# The directory that holds a4l-aosp-runtime-<x86_64|aarch64>.tar.zst.
-A4L_AOSP_RUNTIME_DIR ?= ""
 # "1": refuse a tarball staged from another a4l commit than A4L_SRCREV. a4l's
 # dex jars call natives the executable registers, and the two change together.
 A4L_AOSP_RUNTIME_STRICT ?= "1"
@@ -56,6 +54,7 @@ python () {
 
 SRC_URI = "\
     file://${A4L_AOSP_RUNTIME_TARBALL};subdir=runtime \
+    file://${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS} \
     file://a4l-run \
     file://a4l-cacerts \
 "
@@ -82,7 +81,13 @@ do_install() {
     m_dirty=$(sed -n 's/^a4l_dirty=//p' ${S}/MANIFEST)
     m_image=$(sed -n 's/^boot_image=//p' ${S}/MANIFEST)
     m_prefix=$(sed -n 's/^prefix=//p' ${S}/MANIFEST)
-    [ "$m_layout" = 2 ] || bbfatal "tarball layout $m_layout, this recipe reads layout 2: stage it again"
+    m_offsets=$(sed -n 's/^bionic_offsets_sha256=//p' ${S}/MANIFEST)
+    [ "$m_layout" = 3 ] || bbfatal "tarball layout $m_layout, this recipe reads layout 3: stage it again"
+    # a4l is compiled against the header beside the tarball, and builds an
+    # app thread's bionic thread block from it. It has to be the layout of
+    # the bionic in this tarball.
+    echo "$m_offsets  ${UNPACKDIR}${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS}" | sha256sum -c - ||
+        bbfatal "${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS} is not the header this tarball was staged with: stage it again"
     [ "$m_arch" = "${TARGET_ARCH}" ] || bbfatal "the tarball is for $m_arch, the target is ${TARGET_ARCH}"
     if [ "$m_rev" != "${A4L_SRCREV}" ]; then
         msg="the tarball was staged from a4l $m_rev, the a4l recipe builds ${A4L_SRCREV}"

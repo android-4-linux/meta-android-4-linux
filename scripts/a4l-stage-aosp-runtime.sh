@@ -30,7 +30,12 @@
 # whatever a4l source was copied into vendor/acl; this script cannot tell
 # which commit that was.
 #
-# Tarball layout (version 2), installed as it is under --prefix:
+# Beside the tarball it writes <out minus .tar.zst>.bionic-offsets.h: the layout
+# of bionic's thread block in the tree staged from, measured by a4l's
+# tools/gen-bionic-offsets.sh. The a4l recipe compiles against it, and the
+# tarball's MANIFEST has its sha256.
+#
+# Tarball layout (version 3), installed as it is under --prefix:
 #   art/      ACL_ART_HOME: lib64/, bin/, apex/*/javalib/, ICU and tz data
 #   fw/       bcp/*.jar, aclshims.jar, hostboot.jar, framework-res.apk, a font,
 #             and <isa>/boot.art with --boot-image
@@ -276,6 +281,13 @@ else
     AOSP="$AOSP" "$A4L/tools/stage-bionic-runtime.sh" "$R/bionic"
 fi
 
+# The layout of the thread block of the bionic just staged, for a4l to attach
+# an app's native threads with. It is compiled into the a4l executable, so it
+# goes beside the tarball and not in it.
+OFFSETS="${OUT%.tar.zst}.bionic-offsets.h"
+AOSP="$AOSP" "$A4L/tools/gen-bionic-offsets.sh" --require "$W/bionic-offsets.h" "$ARCH" ||
+    die "tools/gen-bionic-offsets.sh could not measure bionic's layout in $AOSP"
+
 # --- system/ ------------------------------------------------------------------
 # A native engine (Flutter's Skia) reads /system/etc/fonts.xml and the faces it
 # names; a4l-run binds this directory at /system. fonts-min.xml and not the
@@ -358,7 +370,7 @@ done
 
 # --- MANIFEST and the tarball ---------------------------------------------------
 {
-    echo "layout=2"
+    echo "layout=3"
     echo "arch=$ARCH"
     echo "a4l_rev=$A4L_REV"
     echo "a4l_dirty=$A4L_DIRTY"
@@ -366,12 +378,15 @@ done
     echo "prefix=$PREFIX"
     echo "boot_image=$BOOTIMG"
     echo "webview=$WEBVIEW"
+    echo "bionic_offsets_sha256=$(sha256sum "$W/bionic-offsets.h" | cut -d' ' -f1)"
     echo "staged=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } >"$R/MANIFEST"
 [ "$A4L_DIRTY" = no ] || echo "WARNING: the a4l checkout has uncommitted changes"
 
 chmod -R u+w,go=rX,u+rX "$R"
 tar --zstd --sort=name --owner=0 --group=0 --numeric-owner -cf "$OUT" -C "$R" .
+install -m 0644 "$W/bionic-offsets.h" "$OFFSETS"
 echo "staged $(du -sh "$R" | cut -f1), $(du -h "$OUT" | cut -f1) compressed: $OUT"
+echo "bionic offsets: $OFFSETS"
 cat "$R/MANIFEST"
 echo "sha256=$(sha256sum "$OUT" | cut -d' ' -f1)   (for A4L_AOSP_RUNTIME_SHA256)"
