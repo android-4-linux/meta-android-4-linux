@@ -34,7 +34,8 @@ RDEPENDS:${PN} = "\
 #   location        geoclue: LocationManager (the default source)
 #   gpsd            gpsd: LocationManager with ACL_LOCATION=gpsd
 #   portal          xdg-desktop-portal: open a link or a mail in the desktop's
-#                   handler, the dark/light setting, device permissions. It
+#                   handler, the file chooser behind an app's Open and Save
+#                   As, the dark/light setting, device permissions. It
 #                   needs a backend for the desktop in use, which is not chosen
 #                   here (xdg-desktop-portal-gtk, -wlr, ...)
 #   keyring         a4l-keyring: AndroidKeyStore keys that persist; meta-gnome
