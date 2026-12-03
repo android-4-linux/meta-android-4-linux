@@ -3,19 +3,22 @@
 #
 # Run an APK with a4l on the runtime that a4l-aosp-runtime installs. a4l takes
 # ART, the framework, the JNI libraries, the boot image, the bionic side and
-# the WebView from the installed tree itself (`a4l run --runtime`); this
-# script adds the /system namespace Android code needs, and builds nothing.
+# the WebView from the installed tree itself (`a4l run --runtime`), and puts
+# the tree's system/ at /system for the app when the machine has none. This
+# script sets a default or two, and builds nothing.
 #
 # Usage: a4l-run <app.apk> [a4l arguments, e.g. --present --ivi-surface-id=9000]
 #
 # Environment, beyond what a4l itself reads (ACL_*; any of the variables
 # --runtime sets that is already set is kept):
 #   ACL_PRESENT_GPU      defaults to 1 here: the zero-copy path real apps need
-#   ACL_NO_SYSTEM=1      do not enter the bubblewrap namespace that puts the
-#                        Android fonts at /system (an app then draws no text,
-#                        and a WebView app crashes, unless the image has
-#                        /system itself)
-#   ACL_SANDBOX_UID      uid and gid the app sees in that namespace
+#   ACL_USE_BOOT_IMAGE=0 run without the ART boot image
+#   ACL_NO_SYSTEM=1      give the app no /system (it then draws no text, and
+#                        a WebView app crashes, unless the image has /system
+#                        itself)
+#   ACL_SANDBOX_UID      uid and gid the app sees: runs it in a bubblewrap
+#                        namespace that also has /system. Needs bubblewrap
+#                        (the bubblewrap PACKAGECONFIG of a4l-aosp-runtime)
 #   ACL_EXEC_WRAP        a command to put in front of a4l, e.g. strace. a4l
 #                        runs itself again once to set its library path, so
 #                        a tracer sees two execs.
@@ -38,73 +41,56 @@ shift
 }
 export ACL_PRESENT_GPU="${ACL_PRESENT_GPU:-1}"
 
-# The command, then, in front of it, the namespace.
-#
-# Android code takes its fonts from fixed paths. The framework reads
-# /system/etc/fonts.xml for the families it has (sans-serif first), and a
-# native engine such as Flutter's Skia reads the same file and takes the faces
-# it names from /system/fonts and /fonts. With no /system an app draws no
-# text. Dart and native TLS read CA roots from /system/etc/security/cacerts,
-# and bionic reads time zones from /apex/com.android.tzdata. A bubblewrap
-# namespace puts the installed tree at those paths and leaves everything else
-# where it is. An image that has the tree at /system itself
-# (a4l-aosp-runtime-rootfs-links) needs no namespace.
-# The namespace is not confinement: the app sees every other path as a4l-run
-# does.
-#
 # ACL_EXEC_WRAP is split into words and not expanded as patterns.
 set -f
 # shellcheck disable=SC2086
 set -- ${ACL_EXEC_WRAP:-} "$A4L" run "$APK" --vm=art --runtime="$R" "$@"
 set +f
-case "${ACL_SANDBOX_UID:-}" in
+
+# a4l makes /system itself (a root of its own, as bubblewrap does) when the
+# machine has none. Only an app uid other than the user's needs bubblewrap.
+[ -z "${ACL_SANDBOX_UID:-}" ] && exec "$@"
+
+case "$ACL_SANDBOX_UID" in
     *[!0-9]*)
         echo "a4l-run: ACL_SANDBOX_UID must be a number" >&2
         exit 2
         ;;
 esac
-ns=1
-[ -n "${ACL_NO_SYSTEM:-}" ] && ns=0
-[ -f /system/etc/fonts.xml ] && [ -z "${ACL_SANDBOX_UID:-}" ] && ns=0
-if [ "$ns" = 1 ]; then
-    if [ ! -f "$R/system/etc/fonts.xml" ]; then
-        echo "a4l-run: no $R/system/etc/fonts.xml: the app will draw no text, and a WebView will crash" >&2
-        ns=0
-    elif ! command -v bwrap >/dev/null 2>&1; then
-        echo "a4l-run: bwrap is not installed, so there is no /system: the app will draw no text, and a WebView will crash" >&2
-        ns=0
-    elif ! bwrap --ro-bind / / true 2>/dev/null; then
-        echo "a4l-run: bwrap cannot make a namespace here (unprivileged user namespaces off?)," \
-            "so there is no /system: the app will draw no text, and a WebView will crash." \
-            "Build a4l-aosp-runtime with the rootfs-links PACKAGECONFIG instead." >&2
-        ns=0
+command -v bwrap >/dev/null 2>&1 || {
+    echo "a4l-run: ACL_SANDBOX_UID needs bwrap, which is not installed" >&2
+    exit 1
+}
+
+# The namespace has the tree at /system, /fonts and /apex/com.android.tzdata
+# (unless the image has them itself, a4l-aosp-runtime-rootfs-links) and every
+# other path as the caller sees it. It is not confinement.
+n=$#
+set -- "$@" bwrap --dev-bind /dev /dev --proc /proc \
+    --uid "$ACL_SANDBOX_UID" --gid "$ACL_SANDBOX_UID"
+for d in /*; do
+    case "$d" in /proc | /dev) continue ;; esac
+    if [ ! -f /system/etc/fonts.xml ]; then
+        case "$d" in /system | /fonts | /apex) continue ;; esac
     fi
-fi
-if [ "$ns" = 1 ]; then
-    n=$#
-    set -- "$@" bwrap --dev-bind /dev /dev --proc /proc
-    if [ -n "${ACL_SANDBOX_UID:-}" ]; then
-        set -- "$@" --uid "$ACL_SANDBOX_UID" --gid "$ACL_SANDBOX_UID"
+    if [ -L "$d" ]; then
+        set -- "$@" --symlink "$(readlink "$d")" "$d"
+    elif [ -d "$d" ]; then
+        set -- "$@" --bind "$d" "$d"
     fi
-    for d in /*; do
-        case "$d" in /proc | /dev | /system | /fonts | /apex) continue ;; esac
-        if [ -L "$d" ]; then
-            set -- "$@" --symlink "$(readlink "$d")" "$d"
-        elif [ -d "$d" ]; then
-            set -- "$@" --bind "$d" "$d"
-        fi
-    done
+done
+if [ ! -f /system/etc/fonts.xml ]; then
     set -- "$@" --ro-bind "$R/system" /system --ro-bind "$R/system/fonts" /fonts
     if [ -f "$R/art/com.android.tzdata/etc/tz/tzdata" ]; then
         set -- "$@" --ro-bind "$R/art/com.android.tzdata" /apex/com.android.tzdata
     fi
-    # The namespace words were added after the command: move the command
-    # behind them.
-    while [ "$n" -gt 0 ]; do
-        w=$1
-        shift
-        set -- "$@" "$w"
-        n=$((n - 1))
-    done
 fi
+# The namespace words were added after the command: move the command behind
+# them.
+while [ "$n" -gt 0 ]; do
+    w=$1
+    shift
+    set -- "$@" "$w"
+    n=$((n - 1))
+done
 exec "$@"

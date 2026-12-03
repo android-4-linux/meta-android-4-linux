@@ -123,7 +123,7 @@ do_install() {
         esac
     done
 
-    # For an image that cannot use the bubblewrap namespace: the same tree at
+    # For an image whose kernel has no user namespaces: the same tree at
     # the paths Android code reads, as links in the root file system.
     ln -s ${A4L_RUNTIME_DIR}/system ${D}/system
     ln -s ${A4L_RUNTIME_DIR}/system/fonts ${D}/fonts
@@ -178,22 +178,22 @@ def a4l_fonts_core_files(d):
     return ' '.join(fonts + name for name in d.getVar('A4L_FONTS_CORE').split())
 
 # How the installed tree gets to /system, where Android code looks for its
-# fonts (and to /fonts and /apex/com.android.tzdata). Without one of these no
-# app draws text.
+# fonts (and to /fonts and /apex/com.android.tzdata). Without it an app draws
+# no text and a WebView app crashes.
 #
-#   bubblewrap    a4l-run binds it there in a namespace of the app's own, and
-#                 the root file system has no Android paths in it. Needs
+#   (default)     a4l makes /system for the app in a root of its own, when the
+#                 machine has none. As a user other than root it needs
 #                 unprivileged user namespaces in the kernel.
 #   rootfs-links  the root file system has /system, /fonts and /apex as links
-#                 to the tree, and a4l-run uses no namespace. For a kernel
-#                 without user namespaces, or a product that does not want
-#                 bubblewrap in the image.
+#                 to the tree, and a4l makes nothing. For a kernel without
+#                 user namespaces.
+#   bubblewrap    installs bwrap, which a4l-run uses for ACL_SANDBOX_UID: the
+#                 app under another uid. Not needed for /system.
 #
 # No DISTRO_FEATURE says whether the kernel has unprivileged user namespaces
-# (it is CONFIG_USER_NS and a sysctl), so the choice is made here. A distro
-# makes it with PACKAGECONFIG:pn-a4l-aosp-runtime. Both may be set: the links
-# then win, and bubblewrap is there for ACL_SANDBOX_UID.
-PACKAGECONFIG ??= "bubblewrap"
+# (it is CONFIG_USER_NS and a sysctl). A distro sets the PACKAGECONFIG with
+# PACKAGECONFIG:pn-a4l-aosp-runtime.
+PACKAGECONFIG ??= ""
 PACKAGECONFIG[bubblewrap] = ",,,bubblewrap"
 PACKAGECONFIG[rootfs-links] = ",,,${PN}-rootfs-links"
 

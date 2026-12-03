@@ -27,7 +27,7 @@ version and module list and cannot run an app.
 ## Dependencies
 
 - `openembedded-core`, wrynose
-- `meta-openembedded/meta-oe` (sdbus-c++, pugixml, bubblewrap)
+- `meta-openembedded/meta-oe` (sdbus-c++, pugixml; bubblewrap, optional)
 - optional: `meta-openembedded/meta-multimedia` for the `pipewire` and
   `libcamera` PACKAGECONFIGs of `a4l`
 - optional: `meta-openembedded/meta-gnome` for `a4l-keyring`
@@ -50,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout 5f25dfdff532c7647fd1bdcc0076f6116c3910e4   # A4L_SRCREV
+git -C a4l checkout d1ab638a23c8e8b02ad96f21ebace95472fd307c   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -100,9 +100,9 @@ a4l-run app.apk --present --ivi-surface-id=9000     # ivi-shell
 `a4l-run` runs `a4l run app.apk --vm=art --runtime=/usr/lib/a4l`: a4l takes
 ART, the framework, its JNI libraries, the boot image, the bionic side and
 the WebView from the installed tree, and keeps any of those variables you set.
-`a4l-run` adds `ACL_PRESENT_GPU=1` unless you set it, and a bubblewrap
-namespace that puts the Android fonts at `/system`, which a WebView and
-Flutter apps need.
+When the machine has no `/system`, a4l gives the app a root of its own with
+the tree's `system/` there, which a WebView and Flutter apps need. `a4l-run`
+adds `ACL_PRESENT_GPU=1` unless you set it.
 
 ## What the AOSP tree has to have built
 
@@ -144,7 +144,7 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `5f25dfdf`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `d1ab638a`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -276,13 +276,17 @@ names from `/system/fonts` and `/fonts`. With no `/system`, or with a family
 whose face is missing, an app runs and draws no text, and Chromium's WebView
 crashes on a worker thread when it reads the fonts.
 
-- The tree is installed at `/usr/lib/a4l/system`. How it gets to `/system`
-  is a PACKAGECONFIG of `a4l-aosp-runtime`:
+- The tree is installed at `/usr/lib/a4l/system`. By default a4l puts it at
+  `/system`, `/fonts` and `/apex/com.android.tzdata` for the app, in a root
+  of the app's own (as bubblewrap does), when the machine has no
+  `/system/etc/fonts.xml`; the root file system has no Android paths. As a
+  user other than root that needs unprivileged user namespaces in the kernel.
+  PACKAGECONFIGs of `a4l-aosp-runtime`:
 
   | | |
   |---|---|
-  | `bubblewrap` (default) | `a4l-run` binds it at `/system` and `/fonts` in a namespace of the app's own; the root file system has no Android paths. Needs unprivileged user namespaces in the kernel. |
-  | `rootfs-links` | installs `a4l-aosp-runtime-rootfs-links`: `/system`, `/fonts` and `/apex/com.android.tzdata` are links in the root file system, and `a4l-run` uses no namespace. |
+  | `rootfs-links` | installs `a4l-aosp-runtime-rootfs-links`: `/system`, `/fonts` and `/apex/com.android.tzdata` are links in the root file system, and a4l makes nothing. For a kernel without user namespaces. |
+  | `bubblewrap` | installs `bwrap`, which `a4l-run` uses for `ACL_SANDBOX_UID` (the app under another uid). Not needed for `/system`. |
 
   ```
   PACKAGECONFIG:pn-a4l-aosp-runtime = "rootfs-links"
@@ -290,8 +294,7 @@ crashes on a worker thread when it reads the fonts.
 
   No `DISTRO_FEATURES` entry says whether the kernel has unprivileged user
   namespaces, so it cannot be derived; set it in the distro or machine
-  configuration that knows the kernel. With both set the links are used and
-  bubblewrap is there for `ACL_SANDBOX_UID`. With neither, no app draws text.
+  configuration that knows the kernel.
 - `a4l-aosp-runtime-fonts-core`, a hard dependency, holds `fonts.xml`
   (a4l's `tools/aosp/fonts-min.xml`) and the faces it names: the default and
   `sans-serif` family, `serif` and `monospace` (`A4L_FONTS_CORE`). The build
@@ -299,10 +302,10 @@ crashes on a worker thread when it reads the fonts.
   missing, empty, or outside that package.
 - `a4l-aosp-runtime-fonts-extra` (recommended, about 75 MB) is the rest of
   AOSP's `system/fonts`: other scripts, CJK, emoji.
-- `a4l-run` says on stderr when it cannot provide `/system`, and why.
+- a4l says at start when it cannot provide `/system`, and why.
 
-Starting `a4l run --runtime=/usr/lib/a4l` yourself, without `a4l-run`, gives
-the app no `/system` unless that package is installed; a4l says so at start.
+`a4l run --runtime=/usr/lib/a4l` started without `a4l-run` gets the same
+`/system`.
 
 ## Certificates at run time
 
@@ -379,8 +382,9 @@ tarballs staged with `--webview --boot-image`.
 Run, x86_64 only: `core-image-a4l` in QEMU with KVM, two apps from F-Droid
 started with `a4l-run app.apk --present` in the Weston session. A Java-only
 app (a clock) and a WebView app (a map) both drew, and the map took input. That
-exercises `a4l-run`, the bubblewrap namespace, the fonts under `/system`, the
-Vulkan present path and the WebView.
+exercises `a4l-run`, the `/system` a4l makes, the fonts under it, the Vulkan
+present path and the WebView. Earlier runs used a bubblewrap namespace for
+`/system`, which the image no longer installs by default.
 
 Not tested:
 
