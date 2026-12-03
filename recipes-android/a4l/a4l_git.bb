@@ -50,7 +50,7 @@ SRC_URI = "\
 "
 SRCREV_FORMAT = "a4l"
 SRCREV_a4l = "${A4L_SRCREV}"
-SRCREV_wcs = "8778c1c394170f0f48dd3205d2b4b0b3c691bf68"
+SRCREV_wcs = "1f2048ebc810cfad156bde42f0150f6361499e05"
 # AOSP's copy of OpenJDK's jni.h, jni_md.h and jvmti.h, at the revision of
 # a4l's pinned manifest (tools/aosp/manifests). See JNI_HEADERS.
 SRCREV_jni-headers = "a5d8524764012eec093f12f53f4e36886dd5b1c5"
