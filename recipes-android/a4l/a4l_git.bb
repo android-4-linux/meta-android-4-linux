@@ -31,8 +31,9 @@ DEPENDS = "\
 
 # A4L_SRCREV is after the 0.1.0 release, for what a Yocto build needs: an
 # optimized build of 0.1.0 crashes in the first app library that calls GetEnv
-# (a4l PR #412), GCC 15 does not link its arm64 build (#413), and its optional
-# parts and JNI headers could not be chosen by option (#415).
+# (a4l PR #412), GCC 15 does not link its arm64 build (#413), its optional
+# parts and JNI headers could not be chosen by option (#415), and
+# libsoundpool.so was not installed (#416).
 PV = "0.1.0+git"
 
 # The three dependencies are the revisions of a4l's subprojects/*.wrap at
@@ -154,13 +155,8 @@ do_compile:append() {
     fi
 }
 
-# Meson installs the executable alone. libsoundpool.so is loaded by name at
-# run time (ACL_ART_LIBPATH) and is built only with FFmpeg.
-do_install:append() {
-    if [ -f ${B}/src/audio/libsoundpool.so ]; then
-        install -D -m 0755 ${B}/src/audio/libsoundpool.so ${D}${libdir}/a4l/libsoundpool.so
-    fi
-}
+# libsoundpool.so, built with FFmpeg, is installed there and opened by path.
+FILES:${PN} += "${libdir}/a4l"
 
 # Loaded with dlopen, so no NEEDED entry names them.
 RDEPENDS:${PN} += "${@bb.utils.contains('PACKAGECONFIG', 'skia', 'vulkan-loader', '', d)}"

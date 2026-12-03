@@ -19,7 +19,6 @@ set -u
 
 R=@A4L_RUNTIME_DIR@
 A4L=@bindir@/a4l
-A4L_LIBDIR=@libdir@/a4l
 ISA=@A4L_ISA@
 T=$R/art
 F=$R/fw
@@ -51,8 +50,7 @@ export ACL_ART_NATIVE=1
 export ACL_ART_HOST_BOOTSTRAP="$F/hostboot.jar"
 export ACL_ART_FRAMEWORK_RES="$F/framework-res.apk"
 export ACL_GRAPHICS_FONT="$F/Roboto-Regular.ttf"
-export ACL_ART_LIBPATH="$A4L_LIBDIR"
-export LD_LIBRARY_PATH="$T/lib64:$A4L_LIBDIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$T/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export ACL_PRESENT_GPU="${ACL_PRESENT_GPU:-1}"
 
 [ -f "$T/lib64/libacl_graphics_jni.so" ] && export ACL_ART_GRAPHICS_LIB="$T/lib64/libacl_graphics_jni.so"

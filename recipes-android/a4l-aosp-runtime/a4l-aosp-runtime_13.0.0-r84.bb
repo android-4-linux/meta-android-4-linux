@@ -156,7 +156,6 @@ do_install() {
     install -D -m 0755 ${UNPACKDIR}/a4l-run ${D}${bindir}/a4l-run
     sed -i -e 's|@A4L_RUNTIME_DIR@|${A4L_RUNTIME_DIR}|' \
            -e 's|@bindir@|${bindir}|' \
-           -e 's|@libdir@|${libdir}|' \
            -e 's|@A4L_ISA@|${A4L_ISA}|' ${D}${bindir}/a4l-run
 }
 
