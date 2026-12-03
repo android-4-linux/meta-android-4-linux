@@ -31,8 +31,8 @@ module list and cannot run an app.
   `libcamera` PACKAGECONFIGs of `a4l`
 - optional: `meta-openembedded/meta-gnome` for `a4l-keyring`
 
-The clang toolchain is openembedded-core's. `a4l-skia` is built with it on
-both architectures and `a4l` on aarch64; see "Notes".
+The clang toolchain is openembedded-core's. `a4l-skia` is built with it;
+`a4l` is built with the default toolchain.
 
 `DISTRO_FEATURES` needs `wayland`, and with the default PACKAGECONFIG also
 `vulkan` and `opengl`.
@@ -49,7 +49,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout 83beb7918fe26190a48efe810dcf2930780ace8c   # A4L_SRCREV
+git -C a4l checkout d2a12302665b2d6306ae3bf60168763b20d89d22   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -128,7 +128,7 @@ with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `83beb791`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `d2a12302`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -328,12 +328,10 @@ Two things outside this layer decide whether a valid certificate is accepted:
 - `a4l-skia` is built with clang (`TOOLCHAIN = "clang"`) and the distribution's
   C++ runtime, with the GN arguments of wayland-cxx-scanner's
   `scripts/build-skia.sh`. It installs nothing on the target.
-- `a4l` is built with clang on aarch64 (`TOOLCHAIN:aarch64 = "clang"`) and
-  with the default toolchain on x86_64. GCC does not link the aarch64 build:
-  `src/ndk/bionic_runtime.cpp` defines the variables its arm64 assembly reads
-  inside `extern "C" { }` in an unnamed namespace, where GCC gives them
-  internal linkage and the assembly's references stay undefined. Upstream
-  builds with clang.
+- `a4l` is built with the distribution's default toolchain on both
+  architectures. Release 0.1.0 does not build that way: GCC 15 does not link
+  its arm64 build, and an optimized build crashes in the first app library
+  that calls `GetEnv`. Both are fixed at `A4L_SRCREV` (a4l PRs #413 and #412).
 - The runtime tarball is prebuilt. The staging script puts the `NOTICE` files
   of seven AOSP projects in it under `licenses/` (ART, bionic's libc, libcore,
   frameworks/base, conscrypt, ICU and the Roboto fonts), and the recipe's

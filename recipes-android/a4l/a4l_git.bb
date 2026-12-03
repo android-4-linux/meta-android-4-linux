@@ -29,8 +29,9 @@ DEPENDS = "\
     zlib \
 "
 
-# A4L_SRCREV is after the 0.1.0 release: an optimized build of 0.1.0 crashes
-# in the first app library that calls GetEnv, which a4l PR #412 fixed.
+# A4L_SRCREV is after the 0.1.0 release, for two fixes a Yocto build needs:
+# an optimized build of 0.1.0 crashes in the first app library that calls
+# GetEnv (a4l PR #412), and GCC 15 does not link the arm64 build (PR #413).
 PV = "0.1.0+git"
 
 # The three dependencies are the revisions of a4l's subprojects/*.wrap at
@@ -59,15 +60,6 @@ REQUIRED_DISTRO_FEATURES = "\
     ${@bb.utils.contains('PACKAGECONFIG', 'skia', 'vulkan', '', d)} \
     ${@bb.utils.contains('PACKAGECONFIG', 'gl', 'opengl', '', d)} \
 "
-
-# On arm64 a4l is built with clang, as upstream builds it. GCC does not link
-# it: src/ndk/bionic_runtime.cpp defines the variables its arm64 down-call
-# assembly reads inside `extern "C" { }` in an unnamed namespace, where GCC
-# gives them internal linkage and mangled names and clang gives them their C
-# names, so with GCC the assembly's references are undefined. The x86-64 code
-# has no such variables and builds with the default toolchain, as upstream's
-# CI does.
-TOOLCHAIN:aarch64 = "clang"
 
 # In-process ART is a glibc build, for these two architectures.
 COMPATIBLE_HOST = "(x86_64|aarch64).*-linux"
