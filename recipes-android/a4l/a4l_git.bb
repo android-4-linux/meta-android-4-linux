@@ -155,8 +155,8 @@ do_compile:append() {
     fi
 }
 
-# libsoundpool.so, built with FFmpeg, is installed there and opened by path.
-FILES:${PN} += "${libdir}/a4l"
+# libsoundpool.so, built with FFmpeg, is installed to ${libdir}/a4l and opened
+# by path. The default FILES of the package covers that directory.
 
 # Loaded with dlopen, so no NEEDED entry names them.
 RDEPENDS:${PN} += "${@bb.utils.contains('PACKAGECONFIG', 'skia', 'vulkan-loader', '', d)}"
