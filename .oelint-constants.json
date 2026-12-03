@@ -1,6 +1,7 @@
 {
     "variables": {
         "known": [
+            "A4L_AOSP_ROOT",
             "A4L_AOSP_RUNTIME_DIR",
             "A4L_AOSP_RUNTIME_SHA256",
             "A4L_AOSP_RUNTIME_STRICT",
@@ -13,7 +14,7 @@
             "A4L_SRCREV",
             "EXT",
             "GN_ARGS",
-            "JDK_HEADERS",
+            "JNI_HEADERS",
             "SKIA_CC_FLAGS",
             "SKIA_HARDENING",
             "SKIA_LD_FLAGS",

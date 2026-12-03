@@ -19,9 +19,10 @@ It targets **wrynose**, for **x86_64** and **aarch64**, with glibc.
 
 a4l needs a host ART build and the framework from an AOSP tree at
 `android-13.0.0_r84`. That is a Soong build and Yocto does not do it, so
-`a4l-aosp-runtime` packages its outputs from a tarball. `a4l` and `a4l-skia`
-build with no AOSP tree; the `a4l` executable alone prints its version and
-module list and cannot run an app.
+`a4l-aosp-runtime` packages its outputs from a tarball. `a4l-skia` builds with
+no AOSP tree, and `a4l` does too but without native thread attach (see
+`A4L_AOSP_ROOT`); the `a4l` executable alone prints its version and module
+list and cannot run an app.
 
 ## Dependencies
 
@@ -41,7 +42,7 @@ The clang toolchain is openembedded-core's. `a4l-skia` is built with it;
 
 ```sh
 bitbake-layers add-layer .../meta-android-4-linux
-bitbake a4l            # the executable and its Skia; no AOSP tree needed
+bitbake a4l            # the executable and its Skia
 ```
 
 To run apps on the target, stage the runtime once per architecture and tell the
@@ -49,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout d2a12302665b2d6306ae3bf60168763b20d89d22   # A4L_SRCREV
+git -C a4l checkout b149064cd3439511c3790b0667a5aa1fc55d9d14   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -61,6 +62,7 @@ The script prints the tarball's sha256 when it is done.
 ```
 # local.conf
 A4L_AOSP_RUNTIME_DIR = "/srv/a4l"
+A4L_AOSP_ROOT = "/path/to/aosp"
 # optional: accept only these tarballs
 A4L_AOSP_RUNTIME_SHA256:aarch64 = "<sha256 the script printed>"
 A4L_AOSP_RUNTIME_SHA256:x86-64 = "<sha256 the script printed>"
@@ -128,12 +130,13 @@ with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `d2a12302`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `b149064c`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
 | `A4L_FONTS_CORE` | three faces | the font files of `a4l-aosp-runtime-fonts-core`; see "Fonts at run time" |
 | `A4L_SERVICES` | by `DISTRO_FEATURES` | the daemons of `packagegroup-a4l-services`; see "Service backends at run time" |
+| `A4L_AOSP_ROOT` | unset | AOSP tree `a4l` reads bionic's thread layout from while it compiles; see "Notes" |
 | `A4L_RUNTIME_DIR` | `/usr/lib/a4l` | where the runtime is installed; a boot image is tied to it (`--prefix`) |
 
 Moving `A4L_SRCREV` means moving the three `SRCREV`s beside it in
@@ -143,9 +146,9 @@ staging the tarballs again.
 
 ## PACKAGECONFIG of `a4l`
 
-a4l's Meson build has no option for an optional part: it builds each one when
-pkg-config finds the dependency. A PACKAGECONFIG puts that dependency in the
-recipe sysroot or leaves it out.
+Each PACKAGECONFIG sets one of a4l's Meson feature options to `enabled` or
+`disabled` and adds its dependency. A part that is on and whose dependency is
+missing fails at configure.
 
 Default: `automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto`.
 
@@ -339,10 +342,19 @@ Two things outside this layer decide whether a valid certificate is accepted:
   from and not all of it: collect the remaining notices from the AOSP tree
   before you ship an image with it.
 - No JDK is needed to build. a4l includes `jni.h` and `jvmti.h`, which
-  upstream takes from the build machine's JDK; the recipe takes them from
-  AOSP's OpenJDK sources at the pinned revision. `--vm=jvm` is compiled in but
-  its framework classes are not built, and it would need a JRE on the target;
-  `--vm=art` is what `a4l-run` uses.
+  upstream takes from the build machine's JDK; the recipe passes AOSP's
+  OpenJDK headers at the pinned revision with `-Djni_include`. `--vm=jvm` is
+  compiled in but its framework classes are not built, and it would need a JRE
+  on the target; `--vm=art` is what `a4l-run` uses.
+- **`a4l` is not yet built without an AOSP tree in full.** To attach an app's
+  native threads to bionic, a4l needs the layout of bionic's thread block, and
+  its build measures that from an AOSP checkout (`tools/gen-bionic-offsets.sh`:
+  bionic's private headers, compiled with the tree's prebuilt clang). Set
+  `A4L_AOSP_ROOT` to the tree the tarballs were staged from, on the machine
+  that builds `a4l`. Unset, `a4l` builds, the recipe warns, and an app whose
+  native code starts threads does not run. A Java-only app is not affected.
+  An option to pass the measured header in, so that the staging script can put
+  it in the tarball, has been asked for upstream.
 
 ## What has been tested
 

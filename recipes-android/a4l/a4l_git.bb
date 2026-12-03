@@ -29,9 +29,10 @@ DEPENDS = "\
     zlib \
 "
 
-# A4L_SRCREV is after the 0.1.0 release, for two fixes a Yocto build needs:
-# an optimized build of 0.1.0 crashes in the first app library that calls
-# GetEnv (a4l PR #412), and GCC 15 does not link the arm64 build (PR #413).
+# A4L_SRCREV is after the 0.1.0 release, for what a Yocto build needs: an
+# optimized build of 0.1.0 crashes in the first app library that calls GetEnv
+# (a4l PR #412), GCC 15 does not link its arm64 build (#413), and its optional
+# parts and JNI headers could not be chosen by option (#415).
 PV = "0.1.0+git"
 
 # The three dependencies are the revisions of a4l's subprojects/*.wrap at
@@ -48,7 +49,7 @@ SRCREV_FORMAT = "a4l"
 SRCREV_a4l = "${A4L_SRCREV}"
 SRCREV_wcs = "8778c1c394170f0f48dd3205d2b4b0b3c691bf68"
 # AOSP's copy of OpenJDK's jni.h, jni_md.h and jvmti.h, at the revision of
-# a4l's pinned manifest (tools/aosp/manifests). See do_configure.
+# a4l's pinned manifest (tools/aosp/manifests). See JNI_HEADERS.
 SRCREV_jni-headers = "a5d8524764012eec093f12f53f4e36886dd5b1c5"
 SRCREV_dmabuf-codec = "e1e147143836d84857d3a118c9ee37dee19f7830"
 SRCREV_drm-cxx = "ed9fd75e52a267fabecec5e9be8867ad148690a2"
@@ -65,9 +66,9 @@ REQUIRED_DISTRO_FEATURES = "\
 COMPATIBLE_HOST = "(x86_64|aarch64).*-linux"
 COMPATIBLE_HOST:libc-musl = "null"
 
-# a4l's Meson build has no switches for its optional parts: each one is built
-# when pkg-config finds its dependency. A PACKAGECONFIG here therefore only
-# puts the dependency in the sysroot, or leaves it out.
+# One Meson feature option per optional part. Each is set to enabled or
+# disabled here, so a part whose dependency is missing fails at configure and
+# is not silently left out.
 #
 #   skia          Ganesh Vulkan present path (ACL_PRESENT_GPU=1), which real
 #                 apps need: without it a4l presents through wl_shm
@@ -82,36 +83,51 @@ COMPATIBLE_HOST:libc-musl = "null"
 PACKAGECONFIG ??= "automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto"
 
 PACKAGECONFIG[automotive] = "-Dprofile_automotive=true,-Dprofile_automotive=false"
-PACKAGECONFIG[skia] = "-Dskia_prefix=${STAGING_LIBDIR}/a4l-skia,-Dskia_prefix=/nonexistent,a4l-skia freetype fontconfig vulkan-loader vulkan-headers libdrm"
-PACKAGECONFIG[gl] = ",,virtual/egl virtual/libgles2 virtual/libgbm libdrm"
-PACKAGECONFIG[dmabuf-codec] = ""
-PACKAGECONFIG[drm-cxx] = ",,libdrm virtual/libgbm"
-PACKAGECONFIG[alsa] = ",,alsa-lib"
-PACKAGECONFIG[pipewire] = ",,pipewire"
-PACKAGECONFIG[ffmpeg] = ",,ffmpeg,libavcodec libavformat libavutil libswresample"
-PACKAGECONFIG[gstreamer] = ",,gstreamer1.0 gstreamer1.0-plugins-base"
-PACKAGECONFIG[libcamera] = ",,libcamera"
-PACKAGECONFIG[sdbus] = ",,sdbus-c++"
-PACKAGECONFIG[secret] = ",,libsecret"
+PACKAGECONFIG[skia] = "-Dskia=enabled -Dvulkan=enabled -Dskia_prefix=${STAGING_LIBDIR}/a4l-skia,-Dskia=disabled -Dvulkan=disabled,a4l-skia freetype fontconfig vulkan-loader vulkan-headers libdrm"
+PACKAGECONFIG[gl] = "-Dgl=enabled,-Dgl=disabled,virtual/egl virtual/libgles2 virtual/libgbm libdrm"
+PACKAGECONFIG[dmabuf-codec] = "-Ddmabuf_codec=enabled,-Ddmabuf_codec=disabled"
+PACKAGECONFIG[drm-cxx] = "-Ddrm_cxx=enabled,-Ddrm_cxx=disabled,libdrm virtual/libgbm"
+PACKAGECONFIG[alsa] = "-Dalsa=enabled,-Dalsa=disabled,alsa-lib"
+PACKAGECONFIG[pipewire] = "-Dpipewire=enabled,-Dpipewire=disabled,pipewire"
+PACKAGECONFIG[ffmpeg] = "-Dffmpeg=enabled,-Dffmpeg=disabled,ffmpeg,libavcodec libavformat libavutil libswresample"
+PACKAGECONFIG[gstreamer] = "-Dgstreamer=enabled,-Dgstreamer=disabled,gstreamer1.0 gstreamer1.0-plugins-base"
+PACKAGECONFIG[libcamera] = "-Dlibcamera=enabled,-Dlibcamera=disabled,libcamera"
+PACKAGECONFIG[sdbus] = "-Dsdbus=enabled,-Dsdbus=disabled,sdbus-c++"
+PACKAGECONFIG[secret] = "-Dsecret=enabled,-Dsecret=disabled,libsecret"
 # Only libcrypto's headers are used to build; libcrypto.so.3 is loaded at run
 # time to check an APK's signature.
-PACKAGECONFIG[crypto] = ",,openssl,libcrypto"
+PACKAGECONFIG[crypto] = "-Dcrypto=enabled,-Dcrypto=disabled,openssl,libcrypto"
 
 WCS_ROOT = "${S}/subprojects/wayland-cxx-scanner"
 
+# a4l includes jni.h and jvmti.h. Upstream takes them from the build machine's
+# JDK; here they are AOSP's OpenJDK sources (GPL-2.0 with the Classpath
+# exception; nothing of them is in the output), so no JDK is needed. Under
+# ${S}, which the debug prefix maps cover: the directory is on the compiler's
+# command line and so in the debug information.
+JNI_HEADERS = "${S}/jni-headers"
+
+# libjvm=libjvm.so: --vm=jvm finds a JRE's library by name on the target, if
+# there is one. android_jar=none: no AOSP checkout is looked in for the SDK's
+# android.jar.
 EXTRA_OEMESON = "\
     -Dtests=false \
+    -Dwayland=enabled \
     -Dwcs_root=${WCS_ROOT} \
+    -Djni_include=${JNI_HEADERS} \
+    -Dlibjvm=libjvm.so \
+    -Dandroid_jar=none \
 "
 
-# meson.build looks for an AOSP checkout (default /mnt/dev/aosp) to take the
-# SDK's android.jar from, and bakes that path into the executable. Point it
-# at nothing, so that the build machine's files are not picked up.
-export ACL_AOSP_ROOT = "${WORKDIR}/no-aosp"
-
-# Under ${S}, which the debug prefix maps cover: the directory is on the
-# compiler's command line and so in the debug information.
-JDK_HEADERS = "${S}/jdk-headers"
+# a4l attaches an app's native threads to bionic by building a bionic thread
+# block by hand, and takes that block's layout from an AOSP checkout while it
+# compiles (tools/gen-bionic-offsets.sh: bionic's private headers, with the
+# tree's prebuilt clang). The script reads $AOSP and defaults to a path on the
+# machine a4l was developed on. A4L_AOSP_ROOT names the tree, which has to be
+# the one the runtime tarball was staged from. Unset, a4l builds with no
+# offsets and apps whose native code starts threads do not run.
+A4L_AOSP_ROOT ?= ""
+export AOSP = "${@d.getVar('A4L_AOSP_ROOT') or '${WORKDIR}/no-aosp'}"
 
 do_configure:prepend() {
     # The scanner generates C++ headers from protocol XML while a4l compiles,
@@ -124,35 +140,18 @@ do_configure:prepend() {
         -o ${WCS_ROOT}/build/src/wayland-cxx-scanner \
         ${BUILD_LDFLAGS} -lpugixml
 
-    # a4l includes jni.h and jvmti.h, and its meson.build takes them from the
-    # JDK of whichever `java` is on PATH: it asks that program for java.home,
-    # and wants include/jni.h and lib/server/libjvm.so under it. Without them
-    # the ART backend does not compile either. There is no JDK here and none
-    # is needed for more than those headers, so stand up that much of one:
-    # the headers from AOSP's OpenJDK sources (GPL-2.0 with the Classpath
-    # exception; nothing of them is in the output), a `java` that answers the
-    # one question, and a libjvm.so that exists and is not a library, so that
-    # nothing links it. With no bin/javac the JVM-side framework classes,
-    # which only --vm=jvm uses, are not built.
     oj=${UNPACKDIR}/oj-libjdwp/src
-    rm -rf ${JDK_HEADERS}
-    install -d ${JDK_HEADERS}/bin ${JDK_HEADERS}/include/linux ${JDK_HEADERS}/lib/server/libjvm.so
+    rm -rf ${JNI_HEADERS}
+    install -d ${JNI_HEADERS}/linux
     install -m 0644 $oj/share/javavm/export/jni.h $oj/share/javavm/export/jvmti.h \
-        $oj/share/javavm/export/classfile_constants.h ${JDK_HEADERS}/include/
-    install -m 0644 $oj/solaris/javavm/export/jni_md.h ${JDK_HEADERS}/include/linux/
-    printf '#!/bin/sh\necho "    java.home = %s" >&2\n' "${JDK_HEADERS}" > ${JDK_HEADERS}/bin/java
-    chmod 0755 ${JDK_HEADERS}/bin/java
-    export PATH="${JDK_HEADERS}/bin:$PATH"
+        $oj/share/javavm/export/classfile_constants.h ${JNI_HEADERS}/
+    install -m 0644 $oj/solaris/javavm/export/jni_md.h ${JNI_HEADERS}/linux/
 }
 
-# meson.build writes the paths of that JDK's javac and libjvm.so into
-# acl_config.h, for --vm=jvm. Neither is a path on the target. Leave javac
-# unset and let libjvm.so be found by name (LD_LIBRARY_PATH), for a target
-# that has a JRE.
-do_configure:append() {
-    sed -i -e 's|^#define ACL_JAVAC .*|#define ACL_JAVAC ""|' \
-           -e 's|^#define ACL_JVM_LIBJVM .*|#define ACL_JVM_LIBJVM "libjvm.so"|' ${B}/acl_config.h
-    grep -q '^#define ACL_HAVE_JNI 1' ${B}/acl_config.h || bbfatal "meson did not find the JNI headers"
+do_compile:append() {
+    if ! grep -q '^#define ACL_BIONIC_OFFSETS_AVAILABLE 1' ${B}/src/ndk/bionic_offsets.h; then
+        bbwarn "a4l is built with no bionic offsets: apps whose native code starts threads will not run. Set A4L_AOSP_ROOT to the AOSP tree the runtime tarball was staged from."
+    fi
 }
 
 # Meson installs the executable alone. libsoundpool.so is loaded by name at
