@@ -50,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout 0c5da497a2b441b9f44305d431690c751641256d   # A4L_SRCREV
+git -C a4l checkout cc5c8ea32522a7b8021627ba91035b5dce43c14a   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -104,8 +104,10 @@ puts the Android fonts at `/system`, which Flutter apps need to draw text.
 
 ## What the AOSP tree has to have built
 
-The staging script only reads the tree. It stops with the name of the first
-thing it cannot find.
+The staging is a4l's own `tools/stage-runtime.sh`, which writes the layout
+these recipes read; `scripts/a4l-stage-aosp-runtime.sh` calls it with the file
+names the recipes look for and prints the tarball's sha256. It only reads the
+tree, and names everything the tree lacks before it writes anything.
 
 - **Both architectures**: `lunch aosp_x86_64-eng`, host ART (`m build-art-host`),
   the framework boot jars, `framework-res`, the target's fonts, and bionic. The
@@ -117,27 +119,30 @@ thing it cannot find.
   `tools/aosp/glibc-arm64/README.md`, both lists in it, and the
   `linux_bionic_arm64` bionic outputs.
 
-The script builds a4l's two dex jars (`aclshims.jar`, `hostboot.jar`) and its
-bionic-side libraries from the a4l checkout you give it, so they match the
-executable. It records that commit in the tarball, and the recipe refuses a
+a4l's two dex jars (`aclshims.jar`, `hostboot.jar`) and its bionic-side
+libraries are built from the a4l checkout you give the script, so they match
+the executable. The tarball records that commit, and the recipe refuses a
 tarball staged from another commit than `A4L_SRCREV`
 (`A4L_AOSP_RUNTIME_STRICT = "0"` turns that into a warning).
 `libacl_graphics_jni.so` and `libacl_gles_jni.so` are taken as the AOSP tree
 last built them, from a copy of a4l's `tools/aosp/graphics_jni` and
 `gles_jni`. Each carries a stamp of the sources it was compiled from, and the
-script stops if that is not the stamp of the checkout's sources: run a4l's
+staging stops if that is not the stamp of the checkout's sources: run a4l's
 `tools/sync-aosp-jni.sh` and build the two libraries in the tree again. The
 `MANIFEST` records both stamps.
 
+No CA store is staged. `stage-runtime.sh` can make one from the staging
+machine's roots (`--cacerts`); the recipe builds the store from the image's
+own roots and replaces one that is in the tarball.
+
 The tarball has a layout version in its `MANIFEST`, and the recipe reads
-layout 3 only. A tarball staged with an older copy of the script is refused
-with "stage it again".
+layout 3 only. A tarball of another layout is refused with "stage it again".
 
 ## Variables
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `0c5da497`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `cc5c8ea3`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -266,7 +271,8 @@ Android code takes its fonts from fixed paths, not from fontconfig. The
 framework reads `/system/etc/fonts.xml` for the families there are, and a
 native engine (Flutter's Skia) reads the same file and takes each face it
 names from `/system/fonts` and `/fonts`. With no `/system`, or with a family
-whose face is missing, an app runs and draws no text.
+whose face is missing, an app runs and draws no text, and Chromium's WebView
+crashes on a worker thread when it reads the fonts.
 
 - The tree is installed at `/usr/lib/a4l/system`. How it gets to `/system`
   is a PACKAGECONFIG of `a4l-aosp-runtime`:
@@ -341,7 +347,7 @@ Two things outside this layer decide whether a valid certificate is accepted:
   architectures. Release 0.1.0 does not build that way: GCC 15 does not link
   its arm64 build, and an optimized build crashes in the first app library
   that calls `GetEnv`. Both are fixed at `A4L_SRCREV` (a4l PRs #413 and #412).
-- The runtime tarball is prebuilt. The staging script puts the `NOTICE` files
+- The runtime tarball is prebuilt. `stage-runtime.sh` puts the `NOTICE` files
   of seven AOSP projects in it under `licenses/` (ART, bionic's libc, libcore,
   frameworks/base, conscrypt, ICU and the Roboto fonts), and the recipe's
   `LIC_FILES_CHKSUM` is on those. That is most of what the tarball is built
@@ -354,7 +360,7 @@ Two things outside this layer decide whether a valid certificate is accepted:
   on the target; `--vm=art` is what `a4l-run` uses.
 - To attach an app's native threads to bionic, a4l builds a bionic thread
   block by hand and needs its layout, which differs by architecture and is
-  measured from bionic's private headers. The staging script measures it
+  measured from bionic's private headers. The staging measures it
   (a4l's `tools/gen-bionic-offsets.sh`) and the recipe passes the header with
   `-Dbionic_offsets` and `-Dbionic_attach=enabled`, so nothing on the build
   machine is read for it. With `A4L_AOSP_RUNTIME_DIR` unset, `a4l` is built

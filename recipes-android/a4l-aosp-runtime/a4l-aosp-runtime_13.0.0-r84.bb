@@ -141,6 +141,9 @@ do_install() {
     # looks under $ANDROID_ROOT, which is art/; Dart and an app's own native
     # TLS look under /system, where a4l-run binds system/.
     certs=$r/system/etc/security/cacerts
+    # A tarball staged with --cacerts has the staging machine's roots. The
+    # image's are the ones to trust.
+    rm -rf $certs
     install -d $certs
     find ${STAGING_DATADIR_NATIVE}/ca-certificates -name '*.crt' | sort | while read -r pem; do
         h=$(openssl x509 -subject_hash_old -noout -in "$pem") || continue
@@ -149,9 +152,12 @@ do_install() {
         openssl x509 -in "$pem" -out $certs/$h.$i
     done
     [ -n "$(ls $certs)" ] || bbfatal "no CA certificates found in ca-certificates-native"
+    # The tarball has both of these as relative links. Absolute ones, so that
+    # a4l-cacerts can replace the store's directory on the target.
     install -d $r/art/etc/security
     ln -sfn ${A4L_RUNTIME_DIR}/system/etc/security/cacerts $r/art/etc/security/cacerts
-    # Skia's Android font manager takes faces from $ANDROID_ROOT/fonts.
+    # Skia's Android font manager and a WebView take faces from
+    # $ANDROID_ROOT/fonts.
     ln -sfn ${A4L_RUNTIME_DIR}/system/fonts $r/art/fonts
 
     # A hook of update-ca-certificates; see the script.

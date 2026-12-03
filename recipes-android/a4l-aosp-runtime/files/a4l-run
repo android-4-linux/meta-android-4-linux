@@ -12,7 +12,8 @@
 #   ACL_USE_BOOT_IMAGE=0 run without the ART boot image
 #   ACL_NO_SYSTEM=1      do not enter the bubblewrap namespace that puts the
 #                        Android fonts at /system (an app then draws no text,
-#                        unless the image has /system itself)
+#                        and a WebView app crashes, unless the image has
+#                        /system itself)
 #   ACL_SANDBOX_UID      uid and gid the app sees in that namespace
 #   ACL_EXEC_WRAP        a command to put in front of a4l, e.g. strace
 set -u
@@ -102,14 +103,14 @@ ns=1
 [ -f /system/etc/fonts.xml ] && [ -z "${ACL_SANDBOX_UID:-}" ] && ns=0
 if [ "$ns" = 1 ]; then
     if [ ! -f "$R/system/etc/fonts.xml" ]; then
-        echo "a4l-run: no $R/system/etc/fonts.xml: the app will draw no text" >&2
+        echo "a4l-run: no $R/system/etc/fonts.xml: the app will draw no text, and a WebView will crash" >&2
         ns=0
     elif ! command -v bwrap >/dev/null 2>&1; then
-        echo "a4l-run: bwrap is not installed, so there is no /system: the app will draw no text" >&2
+        echo "a4l-run: bwrap is not installed, so there is no /system: the app will draw no text, and a WebView will crash" >&2
         ns=0
     elif ! bwrap --ro-bind / / true 2>/dev/null; then
         echo "a4l-run: bwrap cannot make a namespace here (unprivileged user namespaces off?)," \
-            "so there is no /system: the app will draw no text." \
+            "so there is no /system: the app will draw no text, and a WebView will crash." \
             "Build a4l-aosp-runtime with the rootfs-links PACKAGECONFIG instead." >&2
         ns=0
     fi
