@@ -50,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout c92a36dd8d42d25277bf5f0b8110ac855a85887c   # A4L_SRCREV
+git -C a4l checkout 0c5da497a2b441b9f44305d431690c751641256d   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -123,7 +123,11 @@ executable. It records that commit in the tarball, and the recipe refuses a
 tarball staged from another commit than `A4L_SRCREV`
 (`A4L_AOSP_RUNTIME_STRICT = "0"` turns that into a warning).
 `libacl_graphics_jni.so` and `libacl_gles_jni.so` are taken as the AOSP tree
-last built them; rebuild them there from the same a4l commit first.
+last built them, from a copy of a4l's `tools/aosp/graphics_jni` and
+`gles_jni`. Each carries a stamp of the sources it was compiled from, and the
+script stops if that is not the stamp of the checkout's sources: run a4l's
+`tools/sync-aosp-jni.sh` and build the two libraries in the tree again. The
+`MANIFEST` records both stamps.
 
 The tarball has a layout version in its `MANIFEST`, and the recipe reads
 layout 3 only. A tarball staged with an older copy of the script is refused
@@ -133,7 +137,7 @@ with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `c92a36dd`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `0c5da497`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |

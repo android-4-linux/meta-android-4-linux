@@ -26,9 +26,11 @@
 # The a4l checkout must be at the commit the a4l recipe builds (A4L_SRCREV):
 # a4l's dex jars and its bionic-side libraries are built from it here, and
 # they have to match the executable. libacl_graphics_jni.so and
-# libacl_gles_jni.so come from the AOSP tree as last built there, from
-# whatever a4l source was copied into vendor/acl; this script cannot tell
-# which commit that was.
+# libacl_gles_jni.so come from the AOSP tree as last built there, from a copy
+# of the checkout's tools/aosp/graphics_jni and gles_jni. Each carries a stamp
+# of the sources it was compiled from, and this script refuses one whose stamp
+# is not that of the checkout's sources (a4l's tools/sync-aosp-jni.sh copies
+# them into the tree; then build the two libraries there).
 #
 # Beside the tarball it writes <out minus .tar.zst>.bionic-offsets.h: the layout
 # of bionic's thread block in the tree staged from, measured by a4l's
@@ -128,7 +130,7 @@ export ACL_AOSP_ROOT="$AOSP"
 case "$PREFIX" in /*) ;; *) die "--prefix must be absolute" ;; esac
 OUT="${OUT:-$PWD/a4l-aosp-runtime-$ARCH.tar.zst}"
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
-for t in readelf zip tar zstd git; do
+for t in readelf zip tar zstd git python3; do
     command -v "$t" >/dev/null 2>&1 || die "$t not found"
 done
 
@@ -218,6 +220,25 @@ if [ "$STRIP" = 1 ]; then
         }
     done
 fi
+
+# a4l's two JNI libraries were built in the tree from a copy of the checkout's
+# sources. Each has a marker with the stamp of what it was compiled from;
+# a4l compares it when it loads the library, and warns at every start when it
+# differs. Stop here instead. A stripped library keeps the marker.
+jni_stamp_of() { # <kind> <library>
+    grep -a -o -m 1 "A4L_JNI_STAMP:$1:[0-9a-f]\{64\}" "$2" | sed -n '1s/.*://p' || true
+}
+JNI_STAMPS=""
+for k in graphics gles; do
+    want=$(python3 "$A4L/tools/stamp_jni.py" stamp "$A4L/tools/aosp/${k}_jni") ||
+        die "tools/stamp_jni.py could not stamp tools/aosp/${k}_jni"
+    got=$(jni_stamp_of "$k" "$R/art/lib64/libacl_${k}_jni.so")
+    [ -n "$got" ] || die "libacl_${k}_jni.so in $AOSP has no source stamp: run $A4L/tools/sync-aosp-jni.sh and build it there again"
+    [ "$got" = "$want" ] ||
+        die "libacl_${k}_jni.so in $AOSP was built from other sources than this checkout's (stamp $got, want $want): run $A4L/tools/sync-aosp-jni.sh and build it there again"
+    JNI_STAMPS="${JNI_STAMPS}jni_stamp_$k=$got
+"
+done
 
 # --- fw/ ----------------------------------------------------------------------
 # What tools/stage-arm64-framework.sh stages; all of it is dex or data, so one
@@ -377,6 +398,7 @@ done
     echo "arch=$ARCH"
     echo "a4l_rev=$A4L_REV"
     echo "a4l_dirty=$A4L_DIRTY"
+    printf %s "$JNI_STAMPS"
     echo "aosp_tag=$AOSP_TAG"
     echo "prefix=$PREFIX"
     echo "boot_image=$BOOTIMG"
