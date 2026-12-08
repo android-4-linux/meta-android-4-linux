@@ -31,8 +31,10 @@ RDEPENDS:${PN} = "\
 #   battery         upower: BatteryManager
 #   power-profiles  power-profiles-daemon: PowerManager's power-save mode
 #   storage         udisks2: removable volumes in StorageManager
-#   location        geoclue: LocationManager (the default source)
-#   gpsd            gpsd: LocationManager with ACL_LOCATION=gpsd
+#   location        geoclue: LocationManager, from GeoClue2 while gpsd has
+#                   no fix (a4l's default source, "auto")
+#   gpsd            gpsd: LocationManager from a GNSS receiver; the default
+#                   source uses it first
 #   portal          xdg-desktop-portal: open a link or a mail in the desktop's
 #                   handler, the file chooser behind an app's Open and Save
 #                   As, the dark/light setting, device permissions. It

@@ -50,7 +50,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout 757c328ae20687016a90822848e290bb2b108d35   # A4L_SRCREV
+git -C a4l checkout 01b96f049c628d68c470d8ce09d981d418eab8d5   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -144,7 +144,7 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `757c328a`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `01b96f04`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -197,8 +197,8 @@ recommends it.
 | `battery` | `upower` | `BatteryManager` | system | yes |
 | `power-profiles` | `power-profiles-daemon` | power-save mode | system | no |
 | `storage` | `udisks2` | removable volumes | system | with `polkit` |
-| `location` | `geoclue` | `LocationManager` | system | yes |
-| `gpsd` | `gpsd` | `LocationManager`, with `ACL_LOCATION=gpsd` | TCP 2947 | no |
+| `location` | `geoclue` | `LocationManager`, while gpsd has no fix | system | yes |
+| `gpsd` | `gpsd` | `LocationManager`, from a GNSS receiver; used first | TCP 2947 | no |
 | `portal` | `xdg-desktop-portal` | open a link or mail, file pickers (Open, Save As), dark/light, device permissions | session | with `polkit` |
 | `keyring` | `a4l-keyring` | `AndroidKeyStore` | session | with meta-gnome |
 | `pipewire` | `pipewire wireplumber` | audio, with `ACL_AUDIO=pipewire` | | no; meta-multimedia |
