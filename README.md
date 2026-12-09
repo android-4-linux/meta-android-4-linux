@@ -13,6 +13,7 @@ It targets **wrynose**, for **x86_64** and **aarch64**, with glibc.
 | `a4l-skia` | the Skia a4l is pinned to (chrome/m150), as a static prefix in the sysroot | source, in Yocto |
 | `a4l-aosp-runtime` | ART, the framework jars, the bionic runtime, a CA store and the `a4l-run` launcher | a tarball you stage from an AOSP tree |
 | `a4l-keyring` | an unlocked Secret Service keyring for `AndroidKeyStore`; needs meta-gnome | this layer |
+| `a4l-geoclue` | a GeoClue2 agent in the user's session and a4l's GeoClue2 permission | this layer |
 | `packagegroup-a4l` | pulls in `a4l` and `a4l-aosp-runtime`, and recommends `packagegroup-a4l-services` | |
 | `core-image-a4l` | a Weston image with `packagegroup-a4l` | |
 | `packagegroup-a4l-services` | the host daemons a4l's service backends talk to (`A4L_SERVICES`) | |
@@ -197,7 +198,7 @@ recommends it.
 | `battery` | `upower` | `BatteryManager` | system | yes |
 | `power-profiles` | `power-profiles-daemon` | power-save mode | system | no |
 | `storage` | `udisks2` | removable volumes | system | with `polkit` |
-| `location` | `geoclue` | `LocationManager`, while gpsd has no fix | system | yes |
+| `location` | `geoclue`, and `a4l-geoclue` with `systemd` and `pam` | `LocationManager`, while gpsd has no fix | system | yes |
 | `gpsd` | `gpsd` | `LocationManager`, from a GNSS receiver; used first | TCP 2947 | no |
 | `portal` | `xdg-desktop-portal` | open a link or mail, file pickers (Open, Save As), dark/light, device permissions | session | with `polkit` |
 | `keyring` | `a4l-keyring` | `AndroidKeyStore` | session | with meta-gnome |
@@ -276,6 +277,36 @@ place of gnome-keyring. On a board with nobody at its screen set
 `ACL_KEYRING_PROMPT=0`, so that a locked keyring does not hold the app's start
 on an unlock prompt. `ACL_KEYSTORE_BACKEND=memory` forces the memory backend.
 a4l's `docs/pi-keyring.md` has the manual steps and what the password protects.
+
+## Location at run time
+
+a4l's default location source, `auto`, takes fixes from gpsd and turns to
+GeoClue2 when gpsd has given none for 5 s; `ACL_LOCATION` picks one source.
+GeoClue2 holds each new client at `GetClient` until a location agent of the
+client's user has registered. A desktop shell is that agent; a bare compositor
+such as `core-image-a4l`'s Weston has none, and a4l then logs
+`GeoClue2 GetClient failed (...Timeout...)` and gets no location from it. So
+with `systemd` and `pam` in `DISTRO_FEATURES`, `location` also installs
+`a4l-geoclue`:
+
+- a systemd user unit, `a4l-geoclue-agent.service`, enabled for every user,
+  that runs GeoClue's demo agent (`/usr/libexec/geoclue-2.0/demos/agent`, from
+  geoclue's default `agent` PACKAGECONFIG);
+- `/etc/geoclue/conf.d/90-a4l.conf`, which allows a4l's DesktopId, `acl`
+  (`ACL_GEOCLUE_DESKTOP_ID` names another).
+
+The agent has to run as the user who runs a4l, the Weston user on this image.
+It asks through a desktop notification only about an app GeoClue2 does not
+already allow, and a4l is allowed, so nothing waits on a prompt.
+
+GeoClue2 then needs a source that knows where the device is: a modem, an NMEA
+source on the network, Wi-Fi or IP lookups through the service set in
+`/etc/geoclue/geoclue.conf` (BeaconDB by default), or a fixed position in
+`/etc/geolocation`, one value a line: latitude, longitude, altitude in meters,
+accuracy in meters. When GeoClue2 has answered, a4l logs
+`GeoClue2 client started (DesktopId='acl', accuracy=EXACT)`; the agent's state,
+as the Weston user, is `systemctl --user status a4l-geoclue-agent.service`.
+a4l's `docs/pi-location.md` has the background and the gpsd setup.
 
 ## Fonts at run time
 
@@ -389,16 +420,24 @@ Built on wrynose with openembedded-core, meta-poky and meta-oe, for
 `packagegroup-a4l` and `core-image-a4l`, with the default PACKAGECONFIGs and
 tarballs staged with `--webview --boot-image`.
 
-Run, x86_64 only: `core-image-a4l` in QEMU with KVM, two apps from F-Droid
-started with `a4l-run app.apk --present` in the Weston session. A Java-only
-app (a clock) and a WebView app (a map) both drew, and the map took input. That
-exercises `a4l-run`, the `/system` a4l makes, the fonts under it, the Vulkan
-present path and the WebView. Earlier runs used a bubblewrap namespace for
-`/system`, which the image no longer installs by default.
+Run: `core-image-a4l` in QEMU 10.2 with Venus, x86_64 with KVM and aarch64
+under TCG with `-cpu max` (the image is built with branch protection, and the
+CPU has BTI), apps from F-Droid started with `a4l-run app.apk --present` in the
+Weston session. A WebView app (a map) drew on both; on x86_64 a Java-only app
+(a clock) drew too, and the map took input. That exercises `a4l-run`, the `/system` a4l makes, the
+fonts under it, the Vulkan present path and the WebView. With two BlueZ btvirt
+controllers in the guest, one advertising, a BLE app's scan screen listed the
+advertiser. With a fixed position in `/etc/geolocation`, a4l's location hub
+(a4l's `acl-location-probe`, as the Weston user) got it from GeoClue2 through
+`a4l-geoclue`'s agent, under `ACL_LOCATION=geoclue` and under `auto` with no
+gpsd; with the agent stopped, `GetClient` timed out. Earlier runs used a
+bubblewrap namespace for `/system`, which the image no longer installs by
+default.
 
 Not tested:
 
-- aarch64 has been built and not run.
+- A location from GeoClue2's network sources, a modem or gpsd, and an app
+  that asks for a location.
 - Whether the ART boot image is used, the `update-ca-certificates` hook, and
   an HTTPS connection from Java code.
 - `a4l-keyring` has not been built; the test build had no meta-gnome.

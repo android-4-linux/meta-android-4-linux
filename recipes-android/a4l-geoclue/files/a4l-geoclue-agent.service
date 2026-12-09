@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=GeoClue2 agent, so that GeoClue2 answers a4l
+Documentation=https://github.com/android-4-linux/a4l/blob/main/docs/pi-location.md
+# GeoClue2 holds every client of a user at GetClient until an agent of that
+# user is registered. A desktop shell is one; a bare compositor has none.
+
+[Service]
+ExecStart=@libexecdir@/geoclue-2.0/demos/agent
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

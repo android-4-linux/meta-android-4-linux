@@ -32,7 +32,8 @@ RDEPENDS:${PN} = "\
 #   power-profiles  power-profiles-daemon: PowerManager's power-save mode
 #   storage         udisks2: removable volumes in StorageManager
 #   location        geoclue: LocationManager, from GeoClue2 while gpsd has
-#                   no fix (a4l's default source, "auto")
+#                   no fix (a4l's default source, "auto"); with systemd and
+#                   pam also a4l-geoclue, the agent GeoClue2 waits for
 #   gpsd            gpsd: LocationManager from a GNSS receiver; the default
 #                   source uses it first
 #   portal          xdg-desktop-portal: open a link or a mail in the desktop's
@@ -67,7 +68,7 @@ A4L_SERVICE_PKGS[zeroconf] = "avahi-daemon"
 A4L_SERVICE_PKGS[battery] = "upower"
 A4L_SERVICE_PKGS[power-profiles] = "power-profiles-daemon"
 A4L_SERVICE_PKGS[storage] = "udisks2"
-A4L_SERVICE_PKGS[location] = "geoclue"
+A4L_SERVICE_PKGS[location] = "geoclue ${@bb.utils.contains('DISTRO_FEATURES', 'systemd pam', 'a4l-geoclue', '', d)}"
 A4L_SERVICE_PKGS[gpsd] = "gpsd"
 A4L_SERVICE_PKGS[portal] = "xdg-desktop-portal"
 A4L_SERVICE_PKGS[keyring] = "a4l-keyring"
@@ -81,7 +82,7 @@ def a4l_service_pkgs(d):
     for s in (d.getVar('A4L_SERVICES') or '').split():
         if s not in known:
             bb.fatal("A4L_SERVICES: unknown service '%s' (known: %s)" % (s, ' '.join(sorted(known))))
-        pkgs += known[s].split()
+        pkgs += d.expand(known[s]).split()
     return ' '.join(pkgs)
 
 RDEPENDS:${PN}-services = "${@a4l_service_pkgs(d)}"
