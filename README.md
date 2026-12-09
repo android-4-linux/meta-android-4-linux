@@ -51,7 +51,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout cfbe869ed76cf6fa0e75128116d693d7ba22c2fe   # A4L_SRCREV
+git -C a4l checkout eefadd04a232b6bc53f2df52ef220c188dece6c3   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -145,7 +145,7 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `cfbe869e`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `eefadd04`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -280,8 +280,9 @@ a4l's `docs/pi-keyring.md` has the manual steps and what the password protects.
 
 ## Location at run time
 
-a4l's default location source, `auto`, takes fixes from gpsd and turns to
-GeoClue2 when gpsd has given none for 5 s; `ACL_LOCATION` picks one source.
+a4l's default location source, `auto`, takes fixes from gpsd, and GeoClue2's
+while gpsd has given none yet or none for more than 5 s; `ACL_LOCATION` picks
+one source.
 GeoClue2 holds each new client at `GetClient` until a location agent of the
 client's user has registered. A desktop shell is that agent; a bare compositor
 such as `core-image-a4l`'s Weston has none, and a4l then logs
