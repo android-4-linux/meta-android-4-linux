@@ -1,0 +1,44 @@
+From cbe497e59f5e8aec3f25224f4133d1303fdbcf4b Mon Sep 17 00:00:00 2001
+From: Joel Winarske <joel.winarske@linux.com>
+Date: Sat, 12 Dec 2026 09:30:21 -0800
+Subject: [PATCH] broker: declare environ at global scope
+
+Declared in the anonymous namespace, environ names a variable with internal
+linkage of the broker's own, which nothing defines. GCC with the Yocto
+toolchain then fails to link a4l:
+
+  undefined reference to `acl::broker::(anonymous namespace)::environ'
+
+Declare it at global scope, where it names the C library's.
+
+Upstream-Status: Submitted [https://github.com/android-4-linux/a4l/issues/525]
+Signed-off-by: Joel Winarske <joel.winarske@linux.com>
+---
+ src/broker/broker.cpp | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/broker/broker.cpp b/src/broker/broker.cpp
+index 85088d5..dfd2c1a 100644
+--- a/src/broker/broker.cpp
++++ b/src/broker/broker.cpp
+@@ -28,6 +28,11 @@
+ #include "broker/uid_registry.h"
+ #include "log/log.h"
+ 
++// The process environment, from <unistd.h>. Declared here, at global scope:
++// declared in the anonymous namespace below, it would name a variable of its
++// own with internal linkage, which nothing defines.
++extern "C" char** environ;
++
+ namespace acl::broker {
+ namespace {
+ 
+@@ -41,8 +46,6 @@ constexpr std::size_t kMaxWaiters = 64;
+ 
+ using Clock = std::chrono::steady_clock;
+ 
+-extern "C" char** environ;
+-
+ // ── Messages ───────────────────────────────────────────────────────────────
+ 
+ struct Writer {

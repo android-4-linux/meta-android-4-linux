@@ -47,6 +47,7 @@ SRC_URI = "\
     ${@bb.utils.contains('PACKAGECONFIG', 'dmabuf-codec', 'git://github.com/jwinarske/dmabuf-codec.git;protocol=https;nobranch=1;name=dmabuf-codec;destsuffix=${SP}/dmabuf-codec', '', d)} \
     ${@bb.utils.contains('PACKAGECONFIG', 'drm-cxx', 'git://github.com/jwinarske/drm-cxx.git;protocol=https;nobranch=1;name=drm-cxx;destsuffix=${SP}/drm-cxx', '', d)} \
     ${@'file://${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS}' if d.getVar('A4L_AOSP_RUNTIME_DIR') else ''} \
+    file://0001-broker-declare-environ-at-global-scope.patch \
 "
 SRCREV_FORMAT = "a4l"
 SRCREV_a4l = "${A4L_SRCREV}"
