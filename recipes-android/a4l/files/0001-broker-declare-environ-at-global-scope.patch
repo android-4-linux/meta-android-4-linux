@@ -1,6 +1,6 @@
-From cbe497e59f5e8aec3f25224f4133d1303fdbcf4b Mon Sep 17 00:00:00 2001
+From 3557569744a1e9d484b40d04f62b1f6a455af5ec Mon Sep 17 00:00:00 2001
 From: Joel Winarske <joel.winarske@linux.com>
-Date: Sat, 12 Dec 2026 09:30:21 -0800
+Date: Sun, 13 Dec 2026 01:19:17 -0800
 Subject: [PATCH] broker: declare environ at global scope
 
 Declared in the anonymous namespace, environ names a variable with internal
@@ -18,12 +18,12 @@ Signed-off-by: Joel Winarske <joel.winarske@linux.com>
  1 file changed, 5 insertions(+), 2 deletions(-)
 
 diff --git a/src/broker/broker.cpp b/src/broker/broker.cpp
-index 85088d5..dfd2c1a 100644
+index a87de9f..c2fd2bb 100644
 --- a/src/broker/broker.cpp
 +++ b/src/broker/broker.cpp
-@@ -28,6 +28,11 @@
- #include "broker/uid_registry.h"
- #include "log/log.h"
+@@ -30,6 +30,11 @@
+ #include "pkg/apk.h"
+ #include "pkg/manifest.h"
  
 +// The process environment, from <unistd.h>. Declared here, at global scope:
 +// declared in the anonymous namespace below, it would name a variable of its
@@ -33,7 +33,7 @@ index 85088d5..dfd2c1a 100644
  namespace acl::broker {
  namespace {
  
-@@ -41,8 +46,6 @@ constexpr std::size_t kMaxWaiters = 64;
+@@ -43,8 +48,6 @@ constexpr std::size_t kMaxWaiters = 64;
  
  using Clock = std::chrono::steady_clock;
  
