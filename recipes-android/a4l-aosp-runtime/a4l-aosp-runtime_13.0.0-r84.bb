@@ -44,7 +44,7 @@ LIC_FILES_CHKSUM:append:aarch64 = "\
     file://licenses/external-zlib.NOTICE;md5=f09575dbfb09420642318b413159496f \
 "
 
-DEPENDS = "ca-certificates-native openssl-native"
+DEPENDS = "ca-certificates-native openssl-native patchelf-native"
 
 # "1": refuse a tarball staged from another a4l commit than A4L_SRCREV. a4l's
 # dex jars call natives the executable registers, and the two change together.
@@ -121,6 +121,21 @@ do_install() {
     r=${D}${A4L_RUNTIME_DIR}
     install -d $r
     cp -R --no-preserve=ownership ${S}/. $r/
+
+    # The runtime's art/bin programs (dex2oat64, which compiles an installed
+    # app's code, and dalvikvm64) name the loader of the machine they were
+    # built for. An x86-64 runtime's ask for /lib64/ld-linux-x86-64.so.2, and
+    # an image with usrmerge has no /lib64, so the kernel finds no loader and
+    # they do not start. Each is given the image's own loader; a static one
+    # (an arm64 runtime's dex2oat64) has none and is left as it is.
+    for b in $r/art/bin/*; do
+        [ -f "$b" ] || continue
+        interp=$(patchelf --print-interpreter "$b" 2>/dev/null) || continue
+        loader=${base_libdir}/$(basename "$interp")
+        [ -e "${STAGING_DIR_HOST}$loader" ] ||
+            bbfatal "$b asks for $interp, and the target's glibc has no $loader"
+        [ "$interp" = "$loader" ] || patchelf --set-interpreter "$loader" "$b"
+    done
 
     # The fonts are checked by a4l_check_fonts, after this.
 
