@@ -162,11 +162,14 @@ do_configure:prepend() {
 # libsoundpool.so, built with FFmpeg, is installed to ${libdir}/a4l and opened
 # by path. The default FILES of the package covers that directory.
 
-# vulkan-loader is loaded with dlopen and zenity run as a program, so no
-# NEEDED entry names them. shared-mime-info gives zenity's dialog its file
-# type filters; without it every file is shown.
+# vulkan-loader and libsecret are loaded with dlopen and zenity run as a
+# program, so no NEEDED entry names them. libsecret is opened at run time so
+# that its OpenSSL does not load ahead of host ART's BoringSSL.
+# shared-mime-info gives zenity's dialog its file type filters; without it
+# every file is shown.
 RDEPENDS:${PN} += "\
     ${@'zenity' if d.getVar('A4L_FILE_CHOOSER') == 'zenity' else ''} \
+    ${@bb.utils.contains('PACKAGECONFIG', 'secret', 'libsecret', '', d)} \
     ${@bb.utils.contains('PACKAGECONFIG', 'skia', 'vulkan-loader', '', d)} \
 "
 RRECOMMENDS:${PN} += "${@'shared-mime-info' if d.getVar('A4L_FILE_CHOOSER') == 'zenity' else ''}"

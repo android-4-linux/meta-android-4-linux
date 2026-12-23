@@ -51,7 +51,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout ca541b618ec2755323a38583bcb28cfbc20ead97   # A4L_SRCREV
+git -C a4l checkout 4985038a75256b331bd345b23d38b7cf2c0a82d2   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -145,11 +145,10 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `ca541b61`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `4985038a`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
-| `A4L_FONTS_CORE` | three faces | the font files of `a4l-aosp-runtime-fonts-core`; see "Fonts at run time" |
 | `A4L_FILE_CHOOSER` | `portal` | `portal` or `zenity`: what answers an app's file picker; see "Service backends at run time" |
 | `A4L_SERVICES` | by `DISTRO_FEATURES` | the daemons of `packagegroup-a4l-services`; see "Service backends at run time" |
 | `A4L_RUNTIME_DIR` | `/usr/lib/a4l` | where the runtime is installed; a boot image is tied to it (`--prefix`) |
@@ -337,13 +336,14 @@ crashes on a worker thread when it reads the fonts.
   No `DISTRO_FEATURES` entry says whether the kernel has unprivileged user
   namespaces, so it cannot be derived; set it in the distro or machine
   configuration that knows the kernel.
-- `a4l-aosp-runtime-fonts-core`, a hard dependency, holds `fonts.xml`
-  (a4l's `tools/aosp/fonts-min.xml`) and the faces it names: the default and
-  `sans-serif` family, `serif` and `monospace` (`A4L_FONTS_CORE`). The build
+- `a4l-aosp-runtime-fonts-core`, a hard dependency, holds `fonts.xml`, the
+  list the AOSP target builds, and every face it names: 205 of the 208 files
+  in `system/fonts`, about 75 MB, with other scripts, CJK and emoji. The build
   fails if `fonts.xml` has no `sans-serif` family or names a face that is
-  missing, empty, or outside that package.
-- `a4l-aosp-runtime-fonts-extra` (recommended, about 75 MB) is the rest of
-  AOSP's `system/fonts`: other scripts, CJK, emoji.
+  missing or empty.
+- `a4l-aosp-runtime-fonts-extra` (recommended) is the rest of `system/fonts`,
+  the faces `fonts.xml` does not name: the clock face, and Droid Sans as two
+  links. A few KB.
 - a4l says at start when it cannot provide `/system`, and why.
 
 `a4l run --runtime=/usr/lib/a4l` started without `a4l-run` gets the same

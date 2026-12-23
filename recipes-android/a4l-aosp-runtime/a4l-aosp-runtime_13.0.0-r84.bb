@@ -106,22 +106,7 @@ do_install() {
     install -d $r
     cp -R --no-preserve=ownership ${S}/. $r/
 
-    # Fonts. The framework and a native engine's Skia take the families from
-    # /system/etc/fonts.xml and each face it names from /system/fonts; a face
-    # that is named and missing is a family with no glyphs, and for sans-serif
-    # that is every default text. Refuse a tree where that would happen, and
-    # one whose named faces are not all in the package that is always
-    # installed (A4L_FONTS_CORE).
-    fx=$r/system/etc/fonts.xml
-    [ -f $fx ] || bbfatal "the tarball has no system/etc/fonts.xml"
-    grep -q '<family name="sans-serif"' $fx || bbfatal "system/etc/fonts.xml has no sans-serif family"
-    for f in $(sed -n 's/.*<font[^>]*>\([^<]*\)<\/font>.*/\1/p' $fx | sort -u); do
-        [ -s $r/system/fonts/$f ] || bbfatal "system/etc/fonts.xml names $f, which is missing or empty in system/fonts"
-        case " ${A4L_FONTS_CORE} " in
-            *" $f "*) ;;
-            *) bbfatal "system/etc/fonts.xml names $f, which is not in A4L_FONTS_CORE" ;;
-        esac
-    done
+    # The fonts are checked by a4l_check_fonts, after this.
 
     # For an image whose kernel has no user namespaces: the same tree at
     # the paths Android code reads, as links in the root file system.
@@ -167,15 +152,47 @@ do_install() {
            -e 's|@bindir@|${bindir}|' ${D}${bindir}/a4l-run
 }
 
-# The faces a4l's system/etc/fonts.xml (tools/aosp/fonts-min.xml) names:
-# sans-serif and the default family, serif and monospace. They are in the main
-# package's dependency, so text draws whatever else an image leaves out.
-# do_install checks this list against the fonts.xml in the tarball.
-A4L_FONTS_CORE ?= "RobotoStatic-Regular.ttf NotoSerif-Regular.ttf DroidSansMono.ttf"
+# The faces system/etc/fonts.xml names. The tarball's fonts.xml is the one the
+# AOSP target builds: 205 of the 208 files in system/fonts, about 75 MB. A face
+# can be on the line after its <font> tag, so the file is read as XML.
+def a4l_fonts_named(path):
+    import xml.etree.ElementTree as ET
+    root = ET.parse(path).getroot()
+    names = {(f.text or '').strip() for f in root.iter('font')} - {''}
+    sans = any(f.get('name') == 'sans-serif' for f in root.iter('family'))
+    return sorted(names), sans
 
-def a4l_fonts_core_files(d):
-    fonts = d.getVar('A4L_RUNTIME_DIR') + '/system/fonts/'
-    return ' '.join(fonts + name for name in d.getVar('A4L_FONTS_CORE').split())
+# The framework and a native engine's Skia take the families from
+# /system/etc/fonts.xml and each face it names from /system/fonts; a face that
+# is named and missing is a family with no glyphs, and for sans-serif that is
+# every default text. Refuse a tree where that would happen.
+python a4l_check_fonts() {
+    import os
+    r = d.getVar('D') + d.getVar('A4L_RUNTIME_DIR')
+    fx = os.path.join(r, 'system/etc/fonts.xml')
+    if not os.path.isfile(fx):
+        bb.fatal('the tarball has no system/etc/fonts.xml')
+    names, sans = a4l_fonts_named(fx)
+    if not sans:
+        bb.fatal('system/etc/fonts.xml has no sans-serif family')
+    for name in names:
+        if os.path.basename(name) != name:
+            bb.fatal('system/etc/fonts.xml names %s, which is not a file name' % name)
+        p = os.path.join(r, 'system/fonts', name)
+        if not os.path.isfile(p) or os.path.getsize(p) == 0:
+            bb.fatal('system/etc/fonts.xml names %s, which is missing or empty in system/fonts' % name)
+}
+a4l_check_fonts[doc] = "Checks that system/etc/fonts.xml has sans-serif and that every face it names is installed"
+do_install[postfuncs] += "a4l_check_fonts"
+
+# -fonts-core is fonts.xml and every face it names, so text draws in every
+# family the list offers whatever else an image leaves out.
+python populate_packages:prepend() {
+    rd = d.getVar('A4L_RUNTIME_DIR')
+    names, _ = a4l_fonts_named(d.getVar('PKGD') + rd + '/system/etc/fonts.xml')
+    files = [rd + '/system/etc/fonts.xml'] + [rd + '/system/fonts/' + n for n in names]
+    d.setVar('FILES:%s-fonts-core' % d.getVar('PN'), ' '.join(files))
+}
 
 # How the installed tree gets to /system, where Android code looks for its
 # fonts (and to /fonts and /apex/com.android.tzdata). Without it an app draws
@@ -197,15 +214,12 @@ PACKAGECONFIG ??= ""
 PACKAGECONFIG[bubblewrap] = ",,,bubblewrap"
 PACKAGECONFIG[rootfs-links] = ",,,${PN}-rootfs-links"
 
-# -fonts-extra is the rest of AOSP's system/fonts (other scripts, CJK, emoji:
-# about 75 MB), which a4l falls back to for a glyph the core faces lack.
+# -fonts-extra is the rest of system/fonts, the faces fonts.xml does not name
+# (the clock face, and Droid Sans as two links: a few KB). -fonts-core's FILES
+# is set in populate_packages.
 PACKAGES = "${PN}-webview ${PN}-rootfs-links ${PN}-fonts-core ${PN}-fonts-extra ${PN}"
 FILES:${PN}-webview += "${A4L_RUNTIME_DIR}/webview"
 FILES:${PN}-rootfs-links += "/system /fonts /apex"
-FILES:${PN}-fonts-core += "\
-    ${A4L_RUNTIME_DIR}/system/etc/fonts.xml \
-    ${@a4l_fonts_core_files(d)} \
-"
 FILES:${PN}-fonts-extra += "${A4L_RUNTIME_DIR}/system/fonts"
 FILES:${PN} += "${A4L_RUNTIME_DIR} ${sysconfdir}/ca-certificates/update.d/a4l-cacerts"
 ALLOW_EMPTY:${PN}-webview = "1"
