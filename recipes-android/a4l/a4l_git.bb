@@ -57,7 +57,7 @@ SRCREV_jni-headers = "a5d8524764012eec093f12f53f4e36886dd5b1c5"
 SRCREV_dmabuf-codec = "e1e147143836d84857d3a118c9ee37dee19f7830"
 SRCREV_drm-cxx = "ed9fd75e52a267fabecec5e9be8867ad148690a2"
 
-inherit meson pkgconfig features_check
+inherit meson pkgconfig features_check systemd
 
 REQUIRED_DISTRO_FEATURES = "\
     wayland \
@@ -88,10 +88,25 @@ COMPATIBLE_HOST:libc-musl = "null"
 #   location      LocationManager's sources: GeoClue2 (with sdbus), gpsd,
 #                 NMEA, replay. Off, the only position is one set with
 #                 ACL_LOCATION_LATLON
+#   desktop-entry an app installed through an install session gets a
+#                 freedesktop.org desktop entry and icon in the data home,
+#                 which runs `a4l open <package>`. Off for a system with no
+#                 desktop that reads them (an IVI shell, a kiosk)
+#   systemd-units a4l-broker.socket and a4l-broker.service as systemd user
+#                 units: systemd listens on the app broker's socket in each
+#                 user session and starts the broker for the first app or
+#                 `a4l open`; the socket is enabled for every user. Off, or
+#                 without systemd, a4l open and a4l run start a broker
+#                 themselves. On by default with systemd in DISTRO_FEATURES
+#   bus-activation the broker's name on the session bus,
+#                 io.github.android_4_linux.a4l.Broker, with a D-Bus service
+#                 file by which the bus starts it (through a4l-broker.service
+#                 with systemd-units). Needs sdbus
 # The daemons behind modem and location are installed by
 # packagegroup-a4l-services (A4L_SERVICES "modem" and "location"); an image
 # that turns one of these off leaves its service out of A4L_SERVICES too.
-PACKAGECONFIG ??= "automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto modem location"
+PACKAGECONFIG ??= "automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto modem location desktop-entry bus-activation \
+                   ${@bb.utils.contains('DISTRO_FEATURES', 'systemd', 'systemd-units', '', d)}"
 
 PACKAGECONFIG[automotive] = "-Dprofile_automotive=true,-Dprofile_automotive=false"
 PACKAGECONFIG[skia] = "-Dskia=enabled -Dvulkan=enabled -Dskia_prefix=${STAGING_LIBDIR}/a4l-skia,-Dskia=disabled -Dvulkan=disabled,a4l-skia freetype fontconfig vulkan-loader vulkan-headers libdrm"
@@ -106,6 +121,9 @@ PACKAGECONFIG[libcamera] = "-Dlibcamera=enabled,-Dlibcamera=disabled,libcamera"
 PACKAGECONFIG[sdbus] = "-Dsdbus=enabled,-Dsdbus=disabled,sdbus-c++"
 PACKAGECONFIG[modem] = "-Dmodem=enabled,-Dmodem=disabled"
 PACKAGECONFIG[location] = "-Dlocation=enabled,-Dlocation=disabled"
+PACKAGECONFIG[desktop-entry] = "-Ddesktop_entry=enabled,-Ddesktop_entry=disabled"
+PACKAGECONFIG[bus-activation] = "-Dbus_activation=enabled,-Dbus_activation=disabled,dbus"
+PACKAGECONFIG[systemd-units] = "-Dsystemd_units=enabled,-Dsystemd_units=disabled,systemd"
 PACKAGECONFIG[secret] = "-Dsecret=enabled,-Dsecret=disabled,libsecret"
 # Only libcrypto's headers are used to build; libcrypto.so.3 is loaded at run
 # time to check an APK's signature.
@@ -168,6 +186,10 @@ do_configure:prepend() {
     install -m 0644 $oj/solaris/javavm/export/jni_md.h ${JNI_HEADERS}/linux/
 }
 
+# The broker's D-Bus service file (bus-activation), which the session bus reads
+# to start it by name; not in the default FILES.
+FILES:${PN} += "${datadir}/dbus-1/services"
+
 # libsoundpool.so, built with FFmpeg, is installed to ${libdir}/a4l and opened
 # by path. The default FILES of the package covers that directory.
 
@@ -187,3 +209,7 @@ RRECOMMENDS:${PN} += "${@'shared-mime-info' if d.getVar('A4L_FILE_CHOOSER') == '
 # installed, and links none: a board's own decoder elements come from its BSP.
 # These are the parsers and the V4L2 decoders.
 RRECOMMENDS:${PN} += "${@bb.utils.contains('PACKAGECONFIG', 'gstreamer', 'gstreamer1.0-plugins-bad-videoparsersbad gstreamer1.0-plugins-good-video4linux2', '', d)}"
+
+# The app broker's socket, enabled for every user session (systemctl --global);
+# it starts a4l-broker.service.
+SYSTEMD_SERVICE:${PN} = "${@bb.utils.contains('PACKAGECONFIG', 'systemd-units', 'a4l-broker.socket', '', d)}"

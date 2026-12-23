@@ -18,6 +18,8 @@ SECTION = "graphics"
 # go by the AOSP tree it was built in. With --webview it also holds AOSP's
 # prebuilt Chromium WebView.
 LICENSE = "Apache-2.0 & BSD-2-Clause & BSD-3-Clause & MIT & Unicode-3.0 & OFL-1.1"
+# An arm64 runtime adds what its dex2oat64 links; see LIC_FILES_CHKSUM below.
+LICENSE:append:aarch64 = " & ISC & OpenSSL & PD & SunPro & Zlib"
 LIC_FILES_CHKSUM = "\
     file://licenses/art.NOTICE;md5=4ab100ff2ca243683b3bea325bb81d3f \
     file://licenses/bionic-libc.NOTICE;md5=9f192bf8aa807ce94c8bbc38e7a4df26 \
@@ -26,6 +28,20 @@ LIC_FILES_CHKSUM = "\
     file://licenses/external-conscrypt.NOTICE;md5=667ae490513652362c1a2c609fea2b8d \
     file://licenses/external-icu.NOTICE;md5=63752c57bd0b365c9af9f427ef79c819 \
     file://licenses/external-roboto-fonts.NOTICE;md5=3b83ef96387f14655fc854ddc3c6bd57 \
+"
+# An arm64 runtime also has art/bin/dex2oat64, AOSP's static dex2oats for
+# linux_bionic arm64 (a4l PR #665), and the notices of what it links:
+# BoringSSL (OpenSSL and ISC), bionic's libm (BSD and SunPro), libc++, lz4,
+# the LZMA SDK (public domain), VIXL and zlib.
+LIC_FILES_CHKSUM:append:aarch64 = "\
+    file://licenses/bionic-libm.NOTICE;md5=3405538b88a7de023b310b621915b217 \
+    file://licenses/external-boringssl.NOTICE;md5=9b082148f9953258347788edb83e401b \
+    file://licenses/external-libcxx.NOTICE;md5=7b3a0e1b99822669d630011defe9bfd9 \
+    file://licenses/external-libcxxabi.NOTICE;md5=5b2821cbe8fd0f576085ad7b006f432a \
+    file://licenses/external-lz4-lib.NOTICE;md5=ebc2ea4814a64de7708f1571904b32cc \
+    file://licenses/external-lzma.NOTICE;md5=f674f0d130de10683e9761e84871d546 \
+    file://licenses/external-vixl.NOTICE;md5=4f6ff711edb2b2454e35db595cda179c \
+    file://licenses/external-zlib.NOTICE;md5=f09575dbfb09420642318b413159496f \
 "
 
 DEPENDS = "ca-certificates-native openssl-native"
