@@ -51,7 +51,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout 4985038a75256b331bd345b23d38b7cf2c0a82d2   # A4L_SRCREV
+git -C a4l checkout a76882d496cc59ade84c2859bd53256fd957ede7   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -145,7 +145,7 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `4985038a`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `a76882d4`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
@@ -164,7 +164,7 @@ Each PACKAGECONFIG sets one of a4l's Meson feature options to `enabled` or
 `disabled` and adds its dependency. A part that is on and whose dependency is
 missing fails at configure.
 
-Default: `automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto`.
+Default: `automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto modem location`.
 
 | | |
 |---|---|
@@ -176,6 +176,8 @@ Default: `automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto`.
 | `alsa`, `pipewire` | audio output; `pipewire` needs meta-multimedia |
 | `libcamera` | cameras; needs meta-multimedia |
 | `sdbus` | every D-Bus backend: network, Bluetooth, battery, storage, location, notifications, portals; see "Service backends at run time" |
+| `modem` | `TelephonyManager`, calls and SMS from ModemManager; needs `sdbus`. Off, an app is told there is no SIM and no service |
+| `location` | `LocationManager`'s sources: GeoClue2 (with `sdbus`), gpsd, NMEA, replay. Off, the only position is one set with `ACL_LOCATION_LATLON` |
 | `secret` | AndroidKeyStore on the Secret Service; see "The keystore at run time" |
 | `crypto` | APK signature verification with OpenSSL's libcrypto |
 | `drm-cxx` | KMS scanout sink of the split-process path |

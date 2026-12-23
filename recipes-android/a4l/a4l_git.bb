@@ -47,7 +47,6 @@ SRC_URI = "\
     ${@bb.utils.contains('PACKAGECONFIG', 'dmabuf-codec', 'git://github.com/jwinarske/dmabuf-codec.git;protocol=https;nobranch=1;name=dmabuf-codec;destsuffix=${SP}/dmabuf-codec', '', d)} \
     ${@bb.utils.contains('PACKAGECONFIG', 'drm-cxx', 'git://github.com/jwinarske/drm-cxx.git;protocol=https;nobranch=1;name=drm-cxx;destsuffix=${SP}/drm-cxx', '', d)} \
     ${@'file://${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS}' if d.getVar('A4L_AOSP_RUNTIME_DIR') else ''} \
-    file://0001-broker-declare-environ-at-global-scope.patch \
 "
 SRCREV_FORMAT = "a4l"
 SRCREV_a4l = "${A4L_SRCREV}"
@@ -84,7 +83,15 @@ COMPATIBLE_HOST:libc-musl = "null"
 #                 Off by default: the ffmpeg recipe needs the "commercial"
 #                 license flag accepted
 #   pipewire, libcamera   need meta-multimedia
-PACKAGECONFIG ??= "automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto"
+#   modem         TelephonyManager, calls and SMS from ModemManager; needs
+#                 sdbus. Off, an app is told there is no SIM and no service
+#   location      LocationManager's sources: GeoClue2 (with sdbus), gpsd,
+#                 NMEA, replay. Off, the only position is one set with
+#                 ACL_LOCATION_LATLON
+# The daemons behind modem and location are installed by
+# packagegroup-a4l-services (A4L_SERVICES "modem" and "location"); an image
+# that turns one of these off leaves its service out of A4L_SERVICES too.
+PACKAGECONFIG ??= "automotive skia gl dmabuf-codec alsa gstreamer sdbus secret crypto modem location"
 
 PACKAGECONFIG[automotive] = "-Dprofile_automotive=true,-Dprofile_automotive=false"
 PACKAGECONFIG[skia] = "-Dskia=enabled -Dvulkan=enabled -Dskia_prefix=${STAGING_LIBDIR}/a4l-skia,-Dskia=disabled -Dvulkan=disabled,a4l-skia freetype fontconfig vulkan-loader vulkan-headers libdrm"
@@ -97,6 +104,8 @@ PACKAGECONFIG[ffmpeg] = "-Dffmpeg=enabled,-Dffmpeg=disabled,ffmpeg,libavcodec li
 PACKAGECONFIG[gstreamer] = "-Dgstreamer=enabled,-Dgstreamer=disabled,gstreamer1.0 gstreamer1.0-plugins-base"
 PACKAGECONFIG[libcamera] = "-Dlibcamera=enabled,-Dlibcamera=disabled,libcamera"
 PACKAGECONFIG[sdbus] = "-Dsdbus=enabled,-Dsdbus=disabled,sdbus-c++"
+PACKAGECONFIG[modem] = "-Dmodem=enabled,-Dmodem=disabled"
+PACKAGECONFIG[location] = "-Dlocation=enabled,-Dlocation=disabled"
 PACKAGECONFIG[secret] = "-Dsecret=enabled,-Dsecret=disabled,libsecret"
 # Only libcrypto's headers are used to build; libcrypto.so.3 is loaded at run
 # time to check an APK's signature.
