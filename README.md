@@ -202,6 +202,7 @@ recommends it.
 | `portal` | `xdg-desktop-portal` | open a link or mail, file pickers (Open, Save As), dark/light, device permissions | session | with `polkit` |
 | `keyring` | `a4l-keyring` | `AndroidKeyStore` | session | with meta-gnome |
 | `pipewire` | `pipewire wireplumber` | audio, with `ACL_AUDIO=pipewire` | | no; meta-multimedia |
+| `modem` | `modemmanager` | `TelephonyManager`, calls, SMS | system | with meta-oe |
 | `networkmanager`, `connman` | | `ConnectivityManager`, `WifiManager` | system | no |
 
 **Network.** a4l reads network state from the daemon that already runs the

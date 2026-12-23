@@ -44,6 +44,10 @@ RDEPENDS:${PN} = "\
 #   keyring         a4l-keyring: AndroidKeyStore keys that persist; meta-gnome
 #   pipewire        pipewire and wireplumber: audio with ACL_AUDIO=pipewire;
 #                   meta-multimedia, and a4l's "pipewire" PACKAGECONFIG
+#   modem           modemmanager: TelephonyManager, calls and SMS from the
+#                   host's mobile modem; meta-oe, in the default when meta-oe
+#                   is in the build. Without it an app is told there is no
+#                   SIM and no service.
 #   networkmanager, connman   see below
 #
 # Network state (ConnectivityManager, WifiManager) comes from the daemon that
@@ -61,6 +65,7 @@ A4L_SERVICES ?= "\
     battery location \
     ${@bb.utils.contains('DISTRO_FEATURES', 'polkit', 'storage portal', '', d)} \
     ${@bb.utils.contains('BBFILE_COLLECTIONS', 'gnome-layer', 'keyring', '', d)} \
+    ${@bb.utils.contains('BBFILE_COLLECTIONS', 'openembedded-layer', 'modem', '', d)} \
 "
 
 A4L_SERVICE_PKGS[bluetooth] = "bluez5"
@@ -73,6 +78,7 @@ A4L_SERVICE_PKGS[gpsd] = "gpsd"
 A4L_SERVICE_PKGS[portal] = "xdg-desktop-portal"
 A4L_SERVICE_PKGS[keyring] = "a4l-keyring"
 A4L_SERVICE_PKGS[pipewire] = "pipewire wireplumber"
+A4L_SERVICE_PKGS[modem] = "modemmanager"
 A4L_SERVICE_PKGS[networkmanager] = "networkmanager"
 A4L_SERVICE_PKGS[connman] = "connman"
 
