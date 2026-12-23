@@ -7,7 +7,12 @@
 # the tree's system/ at /system for the app when the machine has none. This
 # script sets a default or two, and builds nothing.
 #
-# Usage: a4l-run <app.apk> [a4l arguments, e.g. --present --ivi-surface-id=9000]
+# Usage: a4l-run <app.apk | package> [a4l arguments, e.g. --present --ivi-surface-id=9000]
+#
+# A package name in place of the APK starts the newest installed version of
+# that package from a4l's package directory ($ACL_PACKAGES_DIR, else
+# ~/.local/share/a4l/packages), with its splits. a4l resolves it; a file of
+# that name in the current directory is still a file.
 #
 # Environment, beyond what a4l itself reads (ACL_*; any of the variables
 # --runtime sets that is already set is kept):
@@ -27,12 +32,23 @@ set -u
 R=@A4L_RUNTIME_DIR@
 A4L=@bindir@/a4l
 
-if [ $# -lt 1 ] || [ ! -f "$1" ]; then
-    echo "usage: a4l-run <app.apk> [a4l arguments]" >&2
+if [ $# -lt 1 ] || [ -z "$1" ]; then
+    echo "usage: a4l-run <app.apk | package> [a4l arguments]" >&2
     exit 2
 fi
-# Absolute: it is the app's dex location, and ART finds compiled code only for one.
-APK=$(realpath "$1")
+if [ -f "$1" ]; then
+    # Absolute: it is the app's dex location, and ART finds compiled code only for one.
+    APK=$(realpath "$1")
+else
+    case "$1" in
+        */* | -*)
+            echo "a4l-run: $1: no such file" >&2
+            exit 2
+            ;;
+    esac
+    # A package name; a4l finds the installed APK, or says it is not installed.
+    APK=$1
+fi
 shift
 
 [ -f "$R/MANIFEST" ] || {

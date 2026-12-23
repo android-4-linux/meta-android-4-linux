@@ -51,7 +51,7 @@ build where the tarballs are:
 
 ```sh
 # on the machine that has the AOSP tree, with an a4l checkout at A4L_SRCREV
-git -C a4l checkout a80ad5094240815c02b9f5e111848d45477c638a   # A4L_SRCREV
+git -C a4l checkout fe3a96c9c8c5362efe42ca0383233386e0eecdbe   # A4L_SRCREV
 scripts/a4l-stage-aosp-runtime.sh --arch aarch64 --a4l a4l --aosp /path/to/aosp \
     --webview --boot-image --out /srv/a4l/a4l-aosp-runtime-aarch64.tar.zst
 scripts/a4l-stage-aosp-runtime.sh --arch x86_64 --a4l a4l --aosp /path/to/aosp \
@@ -96,6 +96,7 @@ On the target, in a Wayland session:
 ```sh
 a4l-run app.apk --present
 a4l-run app.apk --present --ivi-surface-id=9000     # ivi-shell
+a4l-run org.example.app --present                   # an installed package
 ```
 
 `a4l-run` runs `a4l run app.apk --vm=art --runtime=/usr/lib/a4l`: a4l takes
@@ -103,7 +104,9 @@ ART, the framework, its JNI libraries, the boot image, the bionic side and
 the WebView from the installed tree, and keeps any of those variables you set.
 When the machine has no `/system`, a4l gives the app a root of its own with
 the tree's `system/` there, which a WebView and Flutter apps need. `a4l-run`
-adds `ACL_PRESENT_GPU=1` unless you set it.
+adds `ACL_PRESENT_GPU=1` unless you set it. Given a package name in place of
+an APK, a4l starts the newest version of that package installed in its package
+directory (`$ACL_PACKAGES_DIR`, else `~/.local/share/a4l/packages`).
 
 ## What the AOSP tree has to have built
 
@@ -145,7 +148,7 @@ layout 3 only. A tarball of another layout is refused with "stage it again".
 
 | Variable | Default | |
 |---|---|---|
-| `A4L_SRCREV` | `a80ad509`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
+| `A4L_SRCREV` | `fe3a96c9`, after v0.1.0 | the a4l commit built; set in `conf/layer.conf` |
 | `A4L_AOSP_RUNTIME_DIR` | unset | directory holding `a4l-aosp-runtime-<arch>.tar.zst` and `.bionic-offsets.h` |
 | `A4L_AOSP_RUNTIME_STRICT` | `1` | refuse a tarball from another a4l commit |
 | `A4L_AOSP_RUNTIME_SHA256` | unset | sha256 the tarball must have; set it per architecture |
